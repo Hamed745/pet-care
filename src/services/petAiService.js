@@ -5,6 +5,7 @@ import {
 } from "firebase/ai";
 import app from "../firebase.js";
 import { verifyFirebaseAiAppCheck } from "../firebaseAppCheck.js";
+import { getSafeAppCheckDiagnostic } from "./appCheckDiagnostics.js";
 
 const MAX_HISTORY_EXCHANGES = 6;
 const REQUEST_TIMEOUT_MS = 45000;
@@ -55,8 +56,11 @@ function getFriendlyError(error) {
   const code = String(error?.code || "").toLowerCase();
   const message = `${error?.message || ""} ${error?.cause?.message || ""}`.toLowerCase();
 
+  if (error?.code === "petcare/ai-app-check") {
+    return getSafeAppCheckDiagnostic(error);
+  }
   if (/app.?check|attestation|permission.denied|403/.test(`${code} ${message}`)) {
-    return "Secure AI verification failed. Check Firebase App Check / reCAPTCHA Enterprise configuration for this site (including allowed domains), then refresh and retry.";
+    return "Firebase AI Logic rejected the request after security verification (403). Check Firebase App Check / reCAPTCHA Enterprise configuration and Firebase AI Logic permissions.";
   }
   if (/resource-exhausted|quota|429|rate.?limit/.test(`${code} ${message}`)) {
     return "The assistant is receiving too many requests right now. Please wait a moment and try again.";
