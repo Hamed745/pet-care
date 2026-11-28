@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { validatePetPhoto, MAX_PET_PHOTO_BYTES, ACCEPTED_PET_PHOTO_TYPES } from "../src/services/petAiPhoto.js";
+import { getSafeAppCheckDiagnostic } from "../src/services/appCheckDiagnostics.js";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 test("photo upload validates type, size and empty files before image processing", () => {
@@ -61,4 +62,27 @@ test("secure AI failure is actionable, not hidden or solved by disabling App Che
   assert.match(service,/reCAPTCHA Enterprise configuration/);
   assert.match(startup,/initializeFirebaseAppCheck/);
   assert.doesNotMatch(service,/FIREBASE_APPCHECK_DEBUG_TOKEN|AIza|sk_live_/);
+});
+
+test("Firebase App Check provider codes explain the failing stage without leaking credentials", () => {
+  const errorFor = (code,message="") => {
+    const origin = new Error(message);
+    origin.code = code;
+    return new Error("App Check failed",{cause:origin});
+  };
+  const recaptcha=getSafeAppCheckDiagnostic(errorFor("appCheck/recaptcha-error","Site key SECRET-1234 blocked"));
+  assert.match(recaptcha,/appCheck\/recaptcha-error/);
+  assert.match(recaptcha,/allowed domains/);
+  assert.doesNotMatch(recaptcha,/SECRET-1234/);
+
+  const exchange=getSafeAppCheckDiagnostic(errorFor("appCheck/fetch-status-error"));
+  assert.match(exchange,/registered in Firebase App Check/);
+  assert.match(exchange,/appCheck\/fetch-status-error/);
+
+  const missing=getSafeAppCheckDiagnostic(errorFor("", "Missing Firebase App Check configuration: VITE_RECAPTCHA_ENTERPRISE_SITE_KEY."));
+  assert.match(missing,/missing site key/);
+
+  const unknown=getSafeAppCheckDiagnostic(errorFor("token:a.private.secret","Do not reveal private token"));
+  assert.match(unknown,/Firebase code: unknown/);
+  assert.doesNotMatch(unknown,/private|secret|Do not reveal/);
 });
