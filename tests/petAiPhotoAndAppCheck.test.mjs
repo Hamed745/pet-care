@@ -55,7 +55,9 @@ test("chat composer shows file chooser, preview, removal, safe default and retry
 test("secure AI failure is actionable, not hidden or solved by disabling App Check", () => {
   const service=read("src/services/petAiService.js");
   const startup=read("src/main.jsx");
-  assert.match(service,/Secure AI verification failed/);
+  const diagnostics=read("src/services/appCheckDiagnostics.js");
+  assert.match(service,/getSafeAppCheckDiagnostic\(error\)/);
+  assert.match(diagnostics,/Secure AI verification failed/);
   assert.match(service,/reCAPTCHA Enterprise configuration/);
   assert.match(startup,/initializeFirebaseAppCheck/);
   assert.doesNotMatch(service,/FIREBASE_APPCHECK_DEBUG_TOKEN|AIza|sk_live_/);
