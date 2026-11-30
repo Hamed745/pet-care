@@ -27,7 +27,8 @@ const MAX_MESSAGES = 200;
 function validateMessageBody(input) {
   if (typeof input !== "string") throw new Error("Write a message before sending.");
   const body = input.replace(/\r\n?/g, "\n").trim();
-  if (!body || body.length > MAX_MESSAGE_LENGTH || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body)) {
+  if (!body) throw new Error("Write a message before sending.");
+  if (body.length > MAX_MESSAGE_LENGTH || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body)) {
     throw new Error("Message must be between 1 and 1000 characters.");
   }
   return body;
@@ -40,6 +41,7 @@ function publicMessage(doc) {
     id: doc.id,
     text: typeof data.text === "string" ? data.text : "",
     role: data.role === "owner" ? "owner" : "provider",
+    sequence: Number(data.sequence || 0),
     createdAt: stamp ? stamp.toISOString() : typeof data.createdAt === "string" ? data.createdAt : null,
   };
 }
@@ -75,7 +77,9 @@ function registerBookingConversationRoutes({ app, db, signedInRoute, HttpError, 
     const role = await participantRole(req.authUser.uid, schema, booking);
     const messages = await ref.collection("conversationMessages").limit(MAX_MESSAGES).get();
     const records = messages.docs.map(publicMessage).sort((a, b) =>
-      String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || a.id.localeCompare(b.id));
+      a.sequence - b.sequence ||
+      String(a.createdAt || "").localeCompare(String(b.createdAt || "")) ||
+      a.id.localeCompare(b.id));
     const open = schema.activeStatuses.includes(booking.data()?.status);
     res.set("Cache-Control", "private, no-store");
     res.json({ messages: records, open, role, limited: messages.size >= MAX_MESSAGES });
@@ -109,7 +113,7 @@ function registerBookingConversationRoutes({ app, db, signedInRoute, HttpError, 
         throw new HttpError(409, "This conversation reached its message limit.");
       }
       tx.create(messageRef, {
-        text, role, senderUid: req.authUser.uid, createdAt: FieldValue.serverTimestamp(),
+        text, role, senderUid: req.authUser.uid, sequence: count + 1, createdAt: FieldValue.serverTimestamp(),
       });
       tx.update(ref, {
         conversationMessageCount: count + 1,
