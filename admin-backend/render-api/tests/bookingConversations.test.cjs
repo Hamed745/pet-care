@@ -102,7 +102,7 @@ for (const kind of ["clinic", "training"]) {
     assert.equal((await call("GET", kind, id, "manager-1")).payload.role, "provider");
     const question = await call("POST", kind, id, "manager-1", { text: "How old is the pet?" });
     assert.equal(question.status, 201);
-    assert.deepEqual(Object.keys(question.payload.message).sort(), ["createdAt", "id", "role", "text"]);
+    assert.deepEqual(Object.keys(question.payload.message).sort(), ["createdAt", "id", "role", "sequence", "text"]);
     assert.equal(question.payload.message.role, "provider");
     const answer = await call("POST", kind, id, "owner-1", { text: "Two years old." });
     assert.equal(answer.status, 201);
@@ -160,6 +160,6 @@ test("publicMessage never includes private Firebase sender UID", () => {
     createdAt: "2026-12-01T10:00:00.000Z",
   };
   assert.deepEqual(publicMessage({ id: "m1", data: () => data }), {
-    id: "m1", text: "Hello", role: "owner", createdAt: "2026-12-01T10:00:00.000Z",
+    id: "m1", text: "Hello", role: "owner", sequence: 0, createdAt: "2026-12-01T10:00:00.000Z",
   });
 });
