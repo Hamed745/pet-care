@@ -14,7 +14,7 @@ const now = Date.UTC(2026, 10, 30);
 test("center applications validate required contact info and secure HTTPS map URLs", () => {
   assert.equal(centerProfile(centerInput).country, "RU");
   assert.throws(() => centerProfile({ ...centerInput, phone: "not valid" }), /telephone/);
-  assert.throws(() => centerProfile({ ...centerInput, mapUrl: "javascript:alert(1)" }), /map URL/);
+  assert.throws(() => centerProfile({ ...centerInput, mapUrl: "javascript:alert(1)" }), /HTTPS map link/);
   assert.throws(() => centerProfile({ ...centerInput, mapUrl: "https://evil.example/map" }), /2GIS/);
   assert.throws(() => centerProfile({ ...centerInput, managerUid: "fake" }), /fields/);
 });
