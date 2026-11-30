@@ -279,6 +279,9 @@ function appointmentData(snapshot) {
     durationMinutes: data.durationMinutes || 30,
     date: data.date, time: data.time, notes: data.notes || "", status: data.status,
     statusReason: data.statusReason || "",
+    conversationMessageCount: Number(data.conversationMessageCount || 0),
+    lastConversationRole: data.lastConversationRole || null,
+    lastConversationAt: data.lastConversationAt?.toDate?.()?.toISOString() || null,
     createdAt: data.createdAt?.toDate?.()?.toISOString() || null };
 }
 
