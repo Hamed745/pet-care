@@ -35,6 +35,7 @@ export default {
     member: "PetCare member"
   },
 
+  providers: { nav: "Service Providers" },
   training: {
     nav: "Dog Training",
     subtitle: "Meet approved training centers and request an assessment visit.",
