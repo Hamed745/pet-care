@@ -10,6 +10,7 @@ import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { btn, btn2, card, input } from "../ui.js";
 import { trainingCenterApi } from "../services/trainingCenterApi.js";
 import { trainingCopy, trainingStatus } from "../features/training/trainingCopy.js";
+import BookingConversation from "../components/BookingConversation.jsx";
 
 const SAMPLE = {
   id: "sample-center",
@@ -304,6 +305,9 @@ export function MyTrainingVisits() {
           {visit.note && <p className="mt-4 rounded-xl bg-stone-50 p-3 text-sm text-ink-600">{visit.note}</p>}
           {visit.decisionNote && <p className="mt-3 rounded-xl bg-primary-50 p-3 text-sm"><strong>{copy.reviewNote}:</strong> {visit.decisionNote}</p>}
           {visit.preview && <p className="mt-3 text-xs font-bold text-amber-800">{copy.previewOnly}</p>}
+          <BookingConversation kind="training" bookingId={visit.id} status={visit.status}
+            preview={Boolean(visit.preview)} legacyNote={visit.decisionNote || ""}
+            lastConversationRole={visit.lastConversationRole}/>
           {isActive(visit.status) && <button type="button" disabled={busyId === visit.id} onClick={() => cancel(visit)} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"><XCircle size={15}/>{busyId === visit.id ? copy.cancelling : copy.cancel}</button>}
         </article>)}</div>}
   </main>;
