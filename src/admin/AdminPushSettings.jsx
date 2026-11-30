@@ -3,6 +3,7 @@ import { AlertCircle, BellRing, BellOff, CheckCircle2, LoaderCircle, Volume2 } f
 import { adminApi } from "./adminApi.js";
 import { getAdminPushHealth, isAdminPushSupported, registerAdminPush, repairAdminPush, sendAdminPushTest, unregisterAdminPush } from "./adminPush.js";
 import { formatAdminPushHealth } from "./adminPushHealth.js";
+import { showAdminLocalTestNotification } from "./adminLocalNotifications.js";
 
 export default function AdminPushSettings() {
   const [supported, setSupported] = useState(null);
@@ -12,6 +13,7 @@ export default function AdminPushSettings() {
   const [message, setMessage] = useState("");
   const [messageIsError, setMessageIsError] = useState(false);
   const [health, setHealth] = useState(null);
+  const [localTestResult, setLocalTestResult] = useState("");
   const refreshHealth = useCallback(() => getAdminPushHealth().then(setHealth).catch(() => {}), []);
 
   useEffect(() => {
@@ -61,6 +63,13 @@ export default function AdminPushSettings() {
       setBusy(false);
     }
   }, [refreshHealth]);
+
+  const testLocal = useCallback(async () => {
+    const success = await showAdminLocalTestNotification();
+    setLocalTestResult(success
+      ? "Local desktop notification displayed. This works while the admin dashboard is open, even without browser push."
+      : "Local desktop notification was blocked by the browser or operating system.");
+  }, []);
 
   const disable = useCallback(async () => {
     setBusy(true);
@@ -139,6 +148,12 @@ export default function AdminPushSettings() {
           </>
         )}
       </div>
+      {permission === "granted" && !enabled && <div className="mt-3">
+        <button type="button" className="pa-outline-button" onClick={testLocal} disabled={busy}>
+          <BellRing size={16}/> Test local desktop alert
+        </button>
+        {localTestResult && <p role="status" className="mt-2 text-xs leading-5 text-ink-600">{localTestResult}</p>}
+      </div>}
       {message && <p className={`mt-3 rounded-lg p-3 text-sm ${messageIsError ? "bg-amber-50 text-amber-900" : "bg-green-50 text-green-800"}`}
         role={messageIsError ? "alert" : "status"}>
         {messageIsError ? <AlertCircle size={15} className="mr-1 inline"/> : <CheckCircle2 size={15} className="mr-1 inline"/>}
