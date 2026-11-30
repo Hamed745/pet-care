@@ -22,7 +22,7 @@ test("training and clinic signup choose a workspace, never a privileged backend 
   assert.doesNotMatch(register, /petcareAdmin\s*:\s*true/);
   const context = source("src/clinic/ClinicAudienceContext.jsx");
   assert.match(context, /trainingCenterApi\.roles\(\)/);
-  assert.match(context, /not.*grant backend|never grant backend/i);
+  assert.match(context, /never grants backend/i);
   assert.match(context, /isTrainingCenter:/);
 });
 

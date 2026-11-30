@@ -218,5 +218,5 @@ test("center verification documents require a saved draft and explicit consent",
   await call("PUT", "/api/training-centers/mine/draft", { uid: "manager", body: { center: centerInput } });
   await assert.rejects(call("POST", "/api/training-centers/mine/documents/:kind", {
     uid: "manager", params: { kind: "business_registration" }, file,
-  }), /privacy/);
+  }), /notice/);
 });
