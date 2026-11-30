@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { Bell, CalendarDays, ChevronDown, Heart, Home, LogOut, MapPin, Menu, PawPrint, Phone, ShoppingBag, Stethoscope, Scissors, UserRound, X, Bot, ShieldCheck} from "lucide-react";
+import { Bell, CalendarDays, ChevronDown, Heart, Home, LogOut, MapPin, Menu, PawPrint, Phone, ShoppingBag, Stethoscope, Scissors, UserRound, X, Bot, ShieldCheck, GraduationCap} from "lucide-react";
 import { useApp } from "../store.jsx";
 import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { LOST_FOUND_ENABLED } from "../config.js";
@@ -45,6 +45,7 @@ function Navbar() {
     ["/nearby/our/veterinary", t("services.our_services", "Our Services"), t("services.our_services_nav_desc", "Explore services offered through PetCare."), Stethoscope],
     ["/services/grooming", t("nav.grooming", "Grooming"), t("services.grooming_desc", "Thoughtful care from nose to tail."), Scissors],
     ["/services/pet-sitting", t("nav.pet_sitting", "Pet Sitting"), t("services.sitting_desc", "Reliable help at home or outdoors."), Home],
+    ["/training", t("training.nav", "Dog Training"), t("training.subtitle", "Meet approved training centers and request an assessment visit."), GraduationCap],
     ["/ai", t("nav.ai_assistant", "AI Assistant"), t("ai.tag", "Get quick answers for everyday care."), Bot],
   ];
 
@@ -265,6 +266,10 @@ function Navbar() {
                         className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-ink-700 hover:bg-stone-50">
                         <ShieldCheck size={18}/> Clinic Manager
                       </Link>
+                      <Link role="menuitem" to="/training/center" onClick={closeMenus}
+                        className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-ink-700 hover:bg-stone-50">
+                        <GraduationCap size={18}/> {t("training.dashboard", "Training Center")}
+                      </Link>
                       <Link
                         role="menuitem"
                         to="/pets"
@@ -404,6 +409,7 @@ function Navbar() {
                     {title}
                   </Link>
                 ))}
+                <Link onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 font-semibold hover:bg-stone-50" to="/training/center">{t("training.dashboard", "Training Center")}</Link>
                 <Link onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 font-semibold hover:bg-stone-50" to="/store">
                   {t("nav.store", "Store")}
                 </Link>

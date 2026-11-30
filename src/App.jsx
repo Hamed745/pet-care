@@ -42,6 +42,11 @@ const AdminApp = lazy(() => import("./admin/AdminApp.jsx"));
 const AdminGate = lazy(() => import("./admin/AdminGate.jsx"));
 const ClinicPortal = lazy(() => import("./pages/ClinicPortal.jsx"));
 const ClinicDirectory = lazy(() => import("./pages/ClinicDirectory.jsx"));
+const TrainingDirectory = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.TrainingDirectory })));
+const TrainingCenterDetails = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.TrainingCenterDetails })));
+const MyTrainingVisits = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.MyTrainingVisits })));
+const TrainingCenterPortal = lazy(() => import("./pages/TrainingCenterPortal.jsx").then((m) => ({ default: m.TrainingCenterPortal })));
+const TrainingCenterAdmin = lazy(() => import("./pages/TrainingCenterPortal.jsx").then((m) => ({ default: m.TrainingCenterAdmin })));
 
 function LoadingPage() {
   const { t } = useLanguage();
@@ -65,6 +70,11 @@ export default function App() {
     <Layout>
         <Suspense fallback={<LoadingPage />}><Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/training" element={<TrainingDirectory />} />
+          <Route path="/training/visits" element={<MyTrainingVisits />} />
+          <Route path="/training/center" element={<TrainingCenterPortal />} />
+          <Route path="/training/:id" element={<TrainingCenterDetails />} />
+          <Route path="/services/training" element={<Navigate to="/training" replace />} />
           <Route path="/services" element={<Navigate to="/nearby/veterinary" replace />} />
           <Route path="/services/catalog" element={<Navigate to="/nearby/our/veterinary" replace />} />
           <Route path="/services/veterinary" element={<Navigate to="/nearby/veterinary" replace />} />
@@ -104,6 +114,7 @@ export default function App() {
           <Route path="/emergency" element={<Navigate to="/nearby/emergency" replace />} />
           <Route path="/emergency/demo" element={<Emergency />} />
           <Route path="/ai" element={<AI />} />
+          <Route path="/admin/training-centers" element={<AdminGate><TrainingCenterAdmin /></AdminGate>} />
           <Route path="/admin/*" element={<AdminGate><AdminApp /></AdminGate>} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

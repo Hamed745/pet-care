@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, BadgeCheck, Bell, CalendarCheck, CalendarDays, Cat, Check, ChevronDown, Clock3, Dog, Heart, House, MapPin, PawPrint, Scissors, Search, ShoppingBag, Siren, Stethoscope, Star, Tag, Bird, HandHeart } from "lucide-react";
+import { ArrowRight, BadgeCheck, Bell, CalendarCheck, CalendarDays, Cat, Check, ChevronDown, Clock3, Dog, Heart, House, MapPin, PawPrint, Scissors, Search, ShoppingBag, Siren, Stethoscope, Star, Tag, Bird, HandHeart, GraduationCap } from "lucide-react";
 import { adoptions, providers } from "../data.js";
 import { useApp } from "../store.jsx";
 import { useLanguage } from "../i18n/LanguageContext.jsx";
@@ -122,6 +122,7 @@ export default function Home() {
 
   const serviceTiles = [
     { to: "/services/vet", title: t("nav.veterinary", "Veterinary"), description: t("services.vet_desc", "Expert health care"), Icon: Stethoscope, color: "bg-primary-50 text-primary-700" },
+    { to: "/training", title: language === "ru" ? "Дрессировка собак" : "Dog Training", description: language === "ru" ? "Первичная встреча в кинологическом центре" : "Meet a training center for an assessment", Icon: GraduationCap, color: "bg-primary-50 text-primary-700" },
     { to: "/services/grooming", title: t("nav.grooming", "Grooming"), description: t("services.grooming_desc", "Fresh, comfortable pets"), Icon: Scissors, color: "bg-accent-50 text-amber-800" },
     { to: "/services/sitting", title: t("nav.pet_sitting", "Pet Sitting"), description: t("services.sitting_desc", "Trusted help at home"), Icon: House, color: "bg-sky-50 text-sky-800" },
     { to: "/store", title: t("nav.store", "Store"), description: t("store.subtitle", "Everyday pet essentials"), Icon: ShoppingBag, color: "bg-rose-50 text-rose-700" },
@@ -286,7 +287,7 @@ export default function Home() {
           </h2>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {serviceTiles.map(({ to, title, description, Icon, color }) => {
           const comingSoon = to === "/lost-found" && !LOST_FOUND_ENABLED;
           return (

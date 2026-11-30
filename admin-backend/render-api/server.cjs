@@ -7,6 +7,7 @@ const rateLimit = require("express-rate-limit");
 const multer = require("multer");
 const { createClient } = require("@supabase/supabase-js");
 const { registerClinicRoutes } = require("./clinics.cjs");
+const { registerTrainingCenterRoutes } = require("./trainingCenters.cjs");
 const { createClinicDocumentStorage, MAX_DOCUMENT_BYTES } = require("./clinicDocumentStorage.cjs");
 const { registerClinicWorkspace } = require("./clinicWorkspace.cjs");
 const { createHash, createHmac, randomUUID } = require("node:crypto");
@@ -309,6 +310,7 @@ registerClinicRoutes({
   documentStorage:clinicDocumentStorage
 });
 registerClinicWorkspace({app,db,signedInRoute,HttpError,FieldValue,audit});
+registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, HttpError, FieldValue, audit });
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "petcare-admin-api" });
