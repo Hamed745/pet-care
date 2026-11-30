@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { CalendarDays, RefreshCw, X } from "lucide-react";
 import { clinicApi } from "../../services/clinicApi.js";
 import { useLanguage } from "../../i18n/LanguageContext.jsx";
+import BookingConversation from "../../components/BookingConversation.jsx";
 
 const statusText = {
   pending: ["Pending clinic approval", "Ожидает подтверждения клиники"],
@@ -141,6 +142,8 @@ export default function MyClinicAppointments({ ownerUid }) {
         {appointment.status === "rejected" && appointment.statusReason && <p className="mt-2 text-sm text-red-700">
           {tr("Clinic response:", "Ответ клиники:")} {appointment.statusReason}
         </p>}
+        <BookingConversation kind="clinic" bookingId={appointment.id} status={appointment.status}
+          lastConversationRole={appointment.lastConversationRole}/>
         {["pending", "confirmed"].includes(appointment.status) && <button type="button"
           disabled={Boolean(savingId) || loading} onClick={() => void cancel(appointment)}
           className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-100 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
