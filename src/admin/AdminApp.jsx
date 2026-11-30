@@ -97,7 +97,10 @@ export default function AdminApp() {
       if (orderId != null) pushedOrderIds.add(String(orderId));
     };
     const poll = async () => {
-      if (document.visibilityState === "hidden") return;
+      // Keep trying in a background admin tab when desktop permission is granted.
+      // Browsers may throttle hidden tabs; closed tabs still require remote FCM push.
+      if (document.visibilityState === "hidden" &&
+          (typeof Notification === "undefined" || Notification.permission !== "granted")) return;
       try {
         const result = await adminApi.notifications();
         if (!active) return;
