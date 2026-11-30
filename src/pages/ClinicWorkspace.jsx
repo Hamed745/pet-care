@@ -7,6 +7,7 @@ import { clinicApi } from "../services/clinicApi.js";
 import { clinicWorkspaceApi } from "../services/clinicWorkspaceApi.js";
 import { clinicText } from "../clinic/clinicTranslations.js";
 import BookingConversation from "../components/BookingConversation.jsx";
+import ProviderBookingCard from "../components/ProviderBookingCard.jsx";
 
 // Keep the default clinic workspace focused on daily work. Other older CRUD
 // features remain in the codebase but are not linked from the clinic interface.
@@ -141,7 +142,7 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
         <Section title={tr("Today at a glance")} description={tr("Live appointments and clinic activity")}>
           {bookings.filter(x=>x.date===new Date().toISOString().slice(0,10)).length===0?<p className="text-sm text-ink-500">{tr("No appointments today.")}</p>:
             bookings.filter(x=>x.date===new Date().toISOString().slice(0,10)).map(x=><div key={x.id} className="flex justify-between gap-3 border-b py-2 text-sm">
-              <span>{x.time} · {x.petName} · {x.serviceName}</span><Pill value={x.status}/></div>)}
+              <span>{x.time} · {x.ownerName||tr("Pet Owner")} · {x.petName} · {x.serviceName}</span><Pill value={x.status}/></div>)}
         </Section>
         <div className="grid gap-3 sm:grid-cols-3">
           <Button onClick={()=>navigate("requests")}>{language==="ru"?"Рассмотреть заявки":"Review booking requests"}</Button>
@@ -151,13 +152,8 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
         </div>
       </>}
       {data&&tab==="requests"&&<Section title={tr("New booking requests")} description={tr("Approve or decline each request before a slot is confirmed.")}>
-        {!pending.length?<p className="text-sm text-ink-500">{tr("No pending requests.")}</p>:pending.map(x=><div key={x.id} className="rounded-xl border p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><strong>{x.petName} · {x.serviceName}</strong><Pill value={x.status}/></div>
-          <p className="mt-2 text-xs text-ink-500">{fmtDate(x.date,language)} · {x.time} · {currency} {x.price||0}</p>
-          {x.doctorName && <p className="mt-2 text-sm font-semibold">{tr("Requested doctor:")} {x.doctorName}</p>}
-          {x.contactPhone && <p className="mt-1 text-sm">{tr("Contact:")} {x.contactPhone}</p>}
-          <p className="my-2 text-sm">{x.notes||""}</p>
-          <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider
+        {!pending.length?<p className="text-sm text-ink-500">{tr("No pending requests.")}</p>:pending.map(x=><ProviderBookingCard key={x.id} booking={x} kind="clinic" statusLabel={tr(x.status)}>
+          <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider initialExpanded
             lastConversationRole={x.lastConversationRole}/>
           <p className="mb-3 text-xs text-ink-600">{tr("Choose the appointment day and time before accepting. The pet owner will see the confirmed slot.")}</p>
           <div className="mb-3 grid gap-3 sm:grid-cols-2">
@@ -172,23 +168,21 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
             }),"Appointment confirmed with selected date and time.")}>{tr("Accept & confirm time")}</Button>
             <Button disabled={busy} size="sm" variant="danger" onClick={()=>{const reason=window.prompt(tr("Reason for rejection (at least 5 characters):"));
               if(reason&&reason.trim().length>=5)run(()=>clinicApi.updateBooking(x.id,"rejected",reason.trim()),"Request rejected.");}}>{tr("Reject")}</Button></div>
-        </div>)}
+        </ProviderBookingCard>)}
       </Section>}
       {data&&tab==="appointments"&&<>
         <Section title={tr("All clinic appointments")} description={tr("Pending, confirmed, completed, cancelled and rejected.")}>
-          {!bookings.length?<p className="text-sm text-ink-500">{tr("No appointments recorded.")}</p>:bookings.map(x=><div key={x.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3 text-sm">
-            <div className="w-full min-w-0 flex-1"><strong>{x.petName||tr("Patient")} · {x.serviceName}</strong><p className="text-xs text-ink-500">{fmtDate(x.date,language)} · {x.time}{x.doctorName?" · "+x.doctorName:""}</p>
-              <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider
-                lastConversationRole={x.lastConversationRole}/>
-            </div>
-            <div className="flex gap-2"><Pill value={x.status}/>{x.status==="confirmed"&&<Button size="sm" disabled={busy} onClick={()=>run(()=>clinicApi.updateBooking(x.id,"completed"),"Visit completed.")}>{tr("Complete")}</Button>}</div>
-          </div>)}
-        </Section>
+          {!bookings.length?<p className="text-sm text-ink-500">{tr("No appointments recorded.")}</p>:bookings.map(x=><ProviderBookingCard key={x.id} booking={x} kind="clinic" statusLabel={tr(x.status)}>
+            <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider initialExpanded
+              lastConversationRole={x.lastConversationRole}/>
+            {x.status==="confirmed"&&<div className="mt-4"><Button size="sm" disabled={busy} onClick={()=>run(()=>clinicApi.updateBooking(x.id,"completed"),"Visit completed.")}>{tr("Complete")}</Button></div>}
+          </ProviderBookingCard>)}
+      </Section>
       </>}
       {data&&tab==="calendar"&&<Section title={tr("Clinic calendar")} description={tr("Times are shown in the clinic's configured local time zone.")}>
         <div className="max-w-xs"><Field label={tr("Choose day")} type="date" value={calendarDate} onChange={setCalendarDate}/></div>
         {!clinicCalendar.length?<p className="text-sm text-ink-500">{tr("No appointments on this day.")}</p>:clinicCalendar.map(x=><div key={x.id} className="flex items-center justify-between gap-3 border-b py-3 text-sm">
-          <span>{x.time} — {x.petName} · {x.serviceName}</span><Pill value={x.status}/></div>)}
+          <span>{x.time} — {x.ownerName||tr("Pet Owner")} · {x.petName} · {x.serviceName}</span><Pill value={x.status}/></div>)}
       </Section>}
       {data&&tab==="team"&&<div className="space-y-4" aria-label={language==="ru"?"Управление врачами и персоналом":"Clinic doctors and staff management"}>
         <p className="text-sm text-ink-600">{language==="ru"?"Добавляйте активных ветеринаров здесь: они появятся в списке врачей при записи в клинику.":"Add active veterinarians here: they will appear in the doctor selector when pet owners book."}</p>

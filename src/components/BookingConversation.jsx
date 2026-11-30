@@ -37,11 +37,11 @@ const textByLanguage = {
 
 export default function BookingConversation({
   kind, bookingId, status, preview = false, provider = false,
-  legacyNote = "", lastConversationRole = null,
+  legacyNote = "", lastConversationRole = null, initialExpanded = false,
 }) {
   const { language } = useLanguage();
   const copy = language === "ru" ? textByLanguage.ru : textByLanguage.en;
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initialExpanded);
   const [messages, setMessages] = useState([]);
   const [open, setOpen] = useState(ALLOWED_STATES[kind]?.includes(status) || false);
   const [loading, setLoading] = useState(false);

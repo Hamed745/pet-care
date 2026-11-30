@@ -11,6 +11,7 @@ import { btn, btn2, card, input } from "../ui.js";
 import { trainingCenterApi } from "../services/trainingCenterApi.js";
 import { trainingCopy, trainingStatus } from "../features/training/trainingCopy.js";
 import BookingConversation from "../components/BookingConversation.jsx";
+import PetBookingFields, { petBookingDefaults } from "../components/PetBookingFields.jsx";
 
 const SAMPLE = {
   id: "sample-center",
@@ -151,6 +152,7 @@ export function TrainingCenterDetails() {
   const [pending, setPending] = useState(!preview);
   const [error, setError] = useState("");
   const [petId, setPetId] = useState("");
+  const [petDetails, setPetDetails] = useState(petBookingDefaults(null));
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [note, setNote] = useState("");
@@ -158,6 +160,7 @@ export function TrainingCenterDetails() {
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
   const dogs = pets.filter(isDog);
+  const selectedDog = dogs.find(dog => String(dog.id) === petId);
 
   useEffect(() => {
     if (preview) { setCenter(SAMPLE); setPending(false); return; }
@@ -179,11 +182,11 @@ export function TrainingCenterDetails() {
         const key = sampleKey(user.uid);
         const existing = JSON.parse(sessionStorage.getItem(key) || "[]");
         const record = { id: `sample-${Date.now()}`, centerId: SAMPLE.id, centerName: SAMPLE.name, petName: dogs.find((dog) => String(dog.id) === petId).name,
-          petId, date, time, note, status: "requested", preview: true, createdAt: new Date().toISOString() };
+          petId, date, time, note, ...petDetails, petSpecies: "Dog", ownerName: user.name || "", status: "requested", preview: true, createdAt: new Date().toISOString() };
         sessionStorage.setItem(key, JSON.stringify([record, ...existing].slice(0, 25)));
         navigate("/training/visits?preview=1", { state: { success: copy.previewSent } });
       } else {
-        await trainingCenterApi.requestVisit(center.id, { petId, date, time, note });
+        await trainingCenterApi.requestVisit(center.id, { petId, date, time, note, ...petDetails });
         navigate("/training/visits", { state: { success: copy.requestSent } });
       }
     } catch (err) { setError(err.message || copy.error); }
@@ -225,9 +228,10 @@ export function TrainingCenterDetails() {
           {!user ? <div className="mt-5 space-y-3"><p className="font-bold">{copy.signingIn}</p><p className="text-sm text-ink-500">{copy.loginDesc}</p><Link className={btn} to="/login" state={{ from: `/training/${id}${previewPath(preview)}` }}>{copy.login}<ArrowRight size={16}/></Link></div>
             : dogs.length === 0 ? <div className="mt-5 space-y-3"><p className="font-bold">{copy.addDog}</p><p className="text-sm text-ink-500">{copy.addDogDesc}</p><Link className={btn} to="/pets/new">{copy.addDog}<ArrowRight size={16}/></Link></div>
               : <form className="mt-5 space-y-4" onSubmit={submit}>
-                <label className="block text-sm font-bold">{copy.selectDog}<select required value={petId} className={`${input} mt-2`} onChange={(event) => setPetId(event.target.value)}>
+                <label className="block text-sm font-bold">{copy.selectDog}<select required value={petId} className={`${input} mt-2`} onChange={(event) => { const id = event.target.value; setPetId(id); setPetDetails(petBookingDefaults(dogs.find(dog => String(dog.id) === id))); }}>
                   <option value="">{copy.selectDog}</option>{dogs.map((dog) => <option key={dog.id} value={String(dog.id)}>{dog.name}{dog.breed ? ` · ${dog.breed}` : ""}</option>)}
                 </select></label>
+                <PetBookingFields pet={selectedDog} value={petDetails} onChange={patch => setPetDetails(old => ({ ...old, ...patch }))} disabled={saving}/>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                   <label className="block text-sm font-bold">{copy.date}<input required type="date" min={localDate()} className={`${input} mt-2`} value={date} onChange={(event) => setDate(event.target.value)}/></label>
                   <label className="block text-sm font-bold">{copy.time}<input required type="time" className={`${input} mt-2`} value={time} onChange={(event) => setTime(event.target.value)}/></label>

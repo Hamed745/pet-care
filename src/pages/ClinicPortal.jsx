@@ -10,6 +10,7 @@ import { clinicText } from "../clinic/clinicTranslations.js";
 import { useClinicAudience } from "../clinic/ClinicAudienceContext.jsx";
 import { Button, Card, Input, PageHeader, Textarea } from "../components/ui.jsx";
 import BookingConversation from "../components/BookingConversation.jsx";
+import ProviderBookingCard from "../components/ProviderBookingCard.jsx";
 
 const EMPTY = { name: "", managerName: "", region: "", city: "", address: "", mapUrl: "", phone: "", email: "", description: "", clinicLicenseNumber: "", responsibleVetName: "", responsibleVetLicenseNumber: "" };
 const DOCUMENT_CONSENT_VERSION = "clinic-document-consent-v1";
@@ -274,9 +275,9 @@ function ClinicAppointments() {
       <div className="rounded-xl bg-green-50 p-3"><strong>{completedCount}</strong><p className="text-xs text-ink-600">{tr("Completed appointments")}</p></div>
     </div>
     {!loading && !items.length && <p className="text-sm text-ink-500">{tr("No appointments yet. Approved clinics with services will appear in Our Clinics.")}</p>}
-    {items.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 p-4"><div><strong>{item.petName} · {item.serviceName}</strong><p className="mt-1 text-xs text-ink-500">{item.date} {item.time} · {item.price} RUB · {tr(item.status)}</p>{item.notes && <p className="mt-1 text-xs text-ink-600">{item.notes}</p>}{item.statusReason && <p className="mt-1 text-xs text-amber-900">{tr("Feedback:")} {item.statusReason}</p>}
-      <BookingConversation kind="clinic" bookingId={item.id} status={item.status} provider
-        legacyNote={item.statusReason || ""} lastConversationRole={item.lastConversationRole}/></div><div className="flex flex-wrap items-end gap-2">{item.status === "pending" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"confirmed")}>{tr("Accept")}</Button><div className="w-full sm:w-56"><Textarea label={tr("Rejection reason")} rows={1} maxLength={300} value={rejectionReasons[item.id] || ""} onChange={(event) => setRejectionReasons((current) => ({ ...current, [item.id]: event.target.value }))}/></div><Button size="sm" variant="danger" disabled={busy === item.id || (rejectionReasons[item.id] || "").trim().length < 5} onClick={() => update(item.id,"rejected",rejectionReasons[item.id])}>{tr("Reject")}</Button></>}{item.status === "confirmed" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"completed")}>{tr("Complete")}</Button><Button size="sm" variant="secondary" disabled={busy === item.id} onClick={() => update(item.id,"cancelled")}>{tr("Cancel")}</Button></>}</div></div>)}
+    {items.map((item) => <ProviderBookingCard key={item.id} booking={item} kind="clinic" statusLabel={tr(item.status)}>
+      <BookingConversation kind="clinic" bookingId={item.id} status={item.status} provider initialExpanded
+        legacyNote={item.statusReason || ""} lastConversationRole={item.lastConversationRole}/><div className="mt-4 flex flex-wrap items-end gap-2">{item.status === "pending" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"confirmed")}>{tr("Accept")}</Button><div className="w-full sm:w-56"><Textarea label={tr("Rejection reason")} rows={1} maxLength={300} value={rejectionReasons[item.id] || ""} onChange={(event) => setRejectionReasons((current) => ({ ...current, [item.id]: event.target.value }))}/></div><Button size="sm" variant="danger" disabled={busy === item.id || (rejectionReasons[item.id] || "").trim().length < 5} onClick={() => update(item.id,"rejected",rejectionReasons[item.id])}>{tr("Reject")}</Button></>}{item.status === "confirmed" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"completed")}>{tr("Complete")}</Button><Button size="sm" variant="secondary" disabled={busy === item.id} onClick={() => update(item.id,"cancelled")}>{tr("Cancel")}</Button></>}</div></ProviderBookingCard>)}
   </Card>;
 }
 

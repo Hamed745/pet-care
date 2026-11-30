@@ -1,3 +1,4 @@
+const { validateBookingDetails, petBookingSnapshot, bookingOwnerName, withLegacyOwnerNames } = require("./bookingDetails.cjs");
 "use strict";
 
 const { createHash, randomUUID } = require("node:crypto");
@@ -273,6 +274,8 @@ function appointmentData(snapshot) {
   const data = snapshot.data() || {};
   return { id: snapshot.id, clinicId: data.clinicId, clinicName: data.clinicName,
     ownerUid: data.ownerUid, petId: data.petId, petName: data.petName,
+    ownerName: data.ownerName || "", petSpecies: data.petSpecies || "", petBreed: data.petBreed || "",
+    petAge: data.petAge ?? null, vaccinationStatus: data.vaccinationStatus || "unknown",
     serviceId: data.serviceId, serviceName: data.serviceName, price: data.price,
     doctorId: data.doctorId || "", doctorName: data.doctorName || "",
     contactPhone: data.contactPhone || "",
@@ -910,7 +913,7 @@ function registerClinicRoutes({
     await requireApproved(req);
     const snapshot = await appointments.where("clinicId", "==", req.authUser.uid).limit(150).get();
     res.set("Cache-Control", "no-store");
-    res.json({ appointments: snapshot.docs.map(appointmentData).sort((a, b) =>
+    res.json({ appointments: (await withLegacyOwnerNames(db, snapshot.docs.map(appointmentData))).sort((a, b) =>
       `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`)), limited: snapshot.size === 150 });
   }));
 
@@ -987,8 +990,10 @@ function registerClinicRoutes({
         !/^[+\d\s()-]{7,32}$/.test(contactPhone))) {
       throw new HttpError(400, "Provide a valid contact phone number.");
     }
+    const bookingDetails = failInput(validateBookingDetails, req.body || {});
+    const ownerName = await bookingOwnerName(db, req.authUser.uid, req.authUser.name);
     const requestHash = createHash("sha256").update(JSON.stringify({
-      clinicId, petId, serviceId, doctorId, contactPhone, date, time, notes,
+      clinicId, petId, serviceId, doctorId, contactPhone, date, time, notes, ...bookingDetails,
     })).digest("hex");
     const bookingId = createHash("sha256")
       .update(`${req.authUser.uid}:${requestId}`)
@@ -1004,7 +1009,8 @@ function registerClinicRoutes({
       }
       tx.set(ref, {
         clinicId, clinicName: clinic.name, ownerUid: req.authUser.uid,
-        petId, petName: String(petSnap.data()?.name || "Pet").slice(0, 100),
+        petId, petName: String(petSnap.data()?.name || "Pet").slice(0, 100), ownerName,
+        ...petBookingSnapshot(petSnap.data(), bookingDetails),
         serviceId, serviceName: service.name, price: service.price,
         durationMinutes: service.durationMinutes, date, time, notes,
         doctorId, doctorName, contactPhone,

@@ -164,7 +164,11 @@ test("visit request is for the owner's own dog, pending until center confirms, c
   const req = { date: "2027-05-15", time: "12:30", petId: "dog1", note: "Pulling on walks" };
   await assert.rejects(call("POST", "/api/training-centers/:id/visits", { uid: "other", params: { id: "manager" }, body: req }), /Choose a dog/);
   await assert.rejects(call("POST", "/api/training-centers/:id/visits", { uid: "owner", params: { id: "manager" }, body: { ...req, petId: "cat1" } }), /Choose a dog/);
-  const created = (await call("POST", "/api/training-centers/:id/visits", { uid: "owner", params: { id: "manager" }, body: req })).value.visit;
+  const created = (await call("POST", "/api/training-centers/:id/visits", { uid: "owner", params: { id: "manager" }, body: { ...req, petAge: 2, petBreed: "German Shepherd", vaccinationStatus: "fully_vaccinated" } })).value.visit;
+  assert.equal(created.petAge, 2);
+  assert.equal(created.petBreed, "German Shepherd");
+  assert.equal(created.petSpecies, "Dog");
+  assert.equal(created.vaccinationStatus, "fully_vaccinated");
   assert.equal(created.status, "requested");
   await assert.rejects(call("POST", "/api/training-centers/:id/visits", { uid: "owner", params: { id: "manager" }, body: req }), /already have an active/);
   assert.equal((await call("GET", "/api/training/visits/mine", { uid: "other" })).value.visits.length, 0);
@@ -219,4 +223,17 @@ test("center verification documents require a saved draft and explicit consent",
   await assert.rejects(call("POST", "/api/training-centers/mine/documents/:kind", {
     uid: "manager", params: { kind: "business_registration" }, file,
   }), /notice/);
+});
+
+
+test("booking details validate owner-reported fields and never infer vaccinations", async () => {
+  const { validateBookingDetails, petBookingSnapshot, bookingOwnerName, withLegacyOwnerNames } = require("../bookingDetails.cjs");
+  assert.deepEqual(validateBookingDetails({ petAge: "0", petBreed: "Mixed", vaccinationStatus: "unknown" }), { petAge: 0, petBreed: "Mixed", vaccinationStatus: "unknown" });
+  for (const petAge of ["", -1, 121, Infinity, true, null]) assert.throws(() => validateBookingDetails({ petAge }), /age/);
+  assert.throws(() => validateBookingDetails({ vaccinationStatus: "certified" }), /vaccination/);
+  assert.throws(() => validateBookingDetails({ petBreed: " " }), /breed/);
+  assert.deepEqual(petBookingSnapshot({ type: "Dog", breed: "Mixed", age: 2, vaccines: [{ name: "Rabies" }], notes: "private" }, {}), { petSpecies: "Dog", petBreed: "Mixed", petAge: 2, vaccinationStatus: "unknown" });
+  const db = { collection: name => { assert.equal(name, "adminUserProfiles"); return { doc: uid => ({ get: async () => ({ data: () => uid === "owner" ? { name: "Mohamed Ahmed", email: "private@example.com" } : undefined }) }) }; } };
+  assert.equal(await bookingOwnerName(db, "owner", "Fallback"), "Mohamed Ahmed");
+  assert.deepEqual(await withLegacyOwnerNames(db, [{ ownerUid: "owner", petName: "POB" }, { ownerUid: "owner", ownerName: "Original" }]), [{ ownerUid: "owner", petName: "POB", ownerName: "Mohamed Ahmed" }, { ownerUid: "owner", ownerName: "Original" }]);
 });

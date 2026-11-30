@@ -1,3 +1,4 @@
+import PetBookingFields, { petBookingDefaults } from "../components/PetBookingFields.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Building2, CalendarDays, MapPin, RefreshCw, ShieldCheck, Stethoscope } from "lucide-react";
@@ -31,13 +32,15 @@ function BookingForm({ clinic, pets, onBooked }) {
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   };
-  const edit = (key) => (event) => setForm((old) => ({ ...old, [key]: event.target.value }));
+  const edit = (key) => (event) => { const value = event.target.value; setForm(old => ({ ...old, [key]: value, ...(key === "petId" ? petBookingDefaults(pets.find(pet => String(pet.id) === value)) : {}) })); };
+  const selectedPet = pets.find(pet => String(pet.id) === form.petId);
   const todayParts = new Intl.DateTimeFormat("en-GB", { timeZone: clinic.timeZone || (clinic.region ? "Europe/Moscow" : "Africa/Cairo"), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const todayValues = Object.fromEntries(todayParts.map(({ type, value }) => [type, value]));
   const today = `${todayValues.year}-${todayValues.month}-${todayValues.day}`;
   return <form onSubmit={submit} className="mt-4 grid gap-3 rounded-xl bg-primary-50/50 p-4 sm:grid-cols-2">
     {!pets.length ? <p className="text-sm text-amber-900 sm:col-span-2">{tr("Add a pet to your profile before requesting an appointment.","Добавьте питомца в профиль перед записью на приём.")} <Link className="font-bold underline" to="/pets/new">{tr("Add a pet","Добавить питомца")}</Link></p> : <>
       <Select required label={tr("Your pet","Ваш питомец")} value={form.petId} onChange={edit("petId")}><option value="">{tr("Choose a pet","Выберите питомца")}</option>{pets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name}</option>)}</Select>
+      <PetBookingFields pet={selectedPet} value={form} onChange={patch => setForm(old => ({...old, ...patch}))} disabled={busy}/>
       <Select required label={tr("Clinic service","Услуга клиники")} value={form.serviceId} onChange={edit("serviceId")}><option value="">{tr("Choose a service","Выберите услугу")}</option>{clinic.services.map((service) => <option key={service.id} value={service.id}>{service.name} · {service.price} {clinic.currency || "RUB"}</option>)}</Select>
       <Input required type="date" min={today} label={tr("Appointment date","Дата приёма")} value={form.date} onChange={edit("date")}/>
       <Input required type="time" label={tr("Preferred time", "Желаемое время")+" (" + (clinic.timeZone || "Europe/Moscow") + ")"} value={form.time} onChange={edit("time")}/>

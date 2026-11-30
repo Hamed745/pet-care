@@ -1,3 +1,4 @@
+const { withLegacyOwnerNames } = require("./bookingDetails.cjs");
 "use strict";
 const { randomUUID } = require("node:crypto");
 const VALID_ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -91,7 +92,7 @@ function registerClinicWorkspace({app,db,signedInRoute,HttpError,FieldValue,audi
       list(section(req,"notifications"),100),
       root.doc(req.authUser.uid).get()
     ]);
-    const all=bookings.docs.map(cleanDocument), completed=all.filter(x=>x.status==="completed");
+    const all=await withLegacyOwnerNames(db, bookings.docs.map(cleanDocument)), completed=all.filter(x=>x.status==="completed");
     const distribution={};for(const x of all){const n=x.serviceName||"Other";distribution[n]=(distribution[n]||0)+1;}
     res.json({staff,patients,records,appointments:all,notifications,
       settings:branch.data()?.clinicSettings||{},

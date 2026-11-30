@@ -59,3 +59,19 @@ test("clinic booking list keeps unread reply hint as server-owned metadata", () 
   const backend = source("admin-backend/render-api/bookingConversations.cjs");
   assert.match(backend, /lastConversationRole: role/);
 });
+
+
+test("provider booking cards hide full booking details inside an accessible modal", () => {
+  const card = source("src/components/ProviderBookingCard.jsx");
+  assert.match(card, /booking\.ownerName/);
+  assert.match(card, /aria-haspopup="dialog"/);
+  assert.match(card, /<Modal open=\{open\}/);
+  assert.match(card, /booking\.petAge/);
+  assert.match(card, /booking\.vaccinationStatus/);
+  for (const file of ["src/pages/TrainingCenterPortal.jsx", "src/pages/ClinicWorkspace.jsx", "src/pages/ClinicPortal.jsx"]) {
+    const code = source(file);
+    assert.match(code, /<ProviderBookingCard/);
+    assert.match(code, /initialExpanded/);
+  }
+  for (const file of ["src/pages/Training.jsx", "src/pages/ClinicDirectory.jsx", "src/features/nearby/OurClinicBookingModal.jsx"]) assert.match(source(file), /<PetBookingFields/);
+});
