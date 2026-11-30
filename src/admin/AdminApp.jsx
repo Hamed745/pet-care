@@ -117,6 +117,7 @@ export default function AdminApp() {
         <div className="pa-sidebar-caption">CONTROL CENTER</div>
         <nav aria-label="Admin navigation" className="pa-sidebar-links">
           {navItems.map(({key,icon:Icon}) => <button key={key} type="button" className={page===key?"pa-nav-item pa-nav-active":"pa-nav-item"} onClick={()=>{go(key);setMobileOpen(false)}}><Icon size={19}/><span>{key==="clinics"?(language==="ru"?"Клиники":"Clinics"):tx[key]}</span>{key==="notifications" && unreadCount>0 && <span className="pa-nav-badge">{unreadCount>99?"99+":unreadCount}</span>}{page===key && <ChevronRight size={15}/>}</button>)}
+          <Link to="/admin/training-centers" className="pa-nav-item" onClick={()=>setMobileOpen(false)}><ShieldCheck size={19}/><span>{language === "ru" ? "Кинологические центры" : "Training centers"}</span></Link>
         </nav>
         <div className="pa-sidebar-bottom"><div className="pa-authority"><ShieldCheck size={18}/><span>Super Admin<small>{tx.permissions}</small></span></div><Link to="/" className="pa-back"><ArrowLeft size={16}/>{tx.signOut}</Link></div>
       </aside>
