@@ -90,7 +90,8 @@ const trainingDocumentStorage = createClinicDocumentStorage({
   orphanCollection:"trainingDocumentOrphans", orphanOwnerField:"centerUid",
   objectPrefix:"training-verification",
   productionUploadsEnabled:false,
-  demoUploadsEnabled:process.env.TRAINING_DEMO_UPLOADS_ENABLED !== "false",
+  // Opt-in only: never silently accept unscanned user documents in production.
+  demoUploadsEnabled:process.env.TRAINING_DEMO_UPLOADS_ENABLED === "true",
   FieldValue
 });
 const app = express();
