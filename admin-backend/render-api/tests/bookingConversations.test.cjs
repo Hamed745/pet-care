@@ -56,8 +56,8 @@ function fixture() {
     app, db, signedInRoute: (handler) => [handler], HttpError,
     FieldValue: { serverTimestamp: () => "2026-12-01T10:00:00.000Z" },
   });
-  async function call(method, kind, id, uid, body = {}) {
-    const handler = routes.get(`${method} /api/booking-conversations/:kind/:id`);
+  async function call(method, kind, id, uid, body = {}, suffix = "") {
+    const handler = routes.get(`${method} /api/booking-conversations/:kind/:id${suffix}`);
     assert.ok(handler, "Required message route must be registered.");
     let payload, status = 200, cache = "";
     const res = {
@@ -163,3 +163,21 @@ test("publicMessage never includes private Firebase sender UID", () => {
     id: "m1", text: "Hello", role: "owner", sequence: 0, createdAt: "2026-12-01T10:00:00.000Z",
   });
 });
+
+for (const kind of ["clinic", "training"]) {
+  test(`${kind}: only an approved provider can mark received messages read`, async () => {
+    const { store, call } = fixture();
+    const id = setup(store, kind, "confirmed");
+    const path = (kind === "clinic" ? "clinicAppointments" : "trainingAssessmentVisits") + "/" + id;
+    await call("POST", kind, id, "owner-1", { text: "New question" });
+    assert.equal(store.get(path).lastOwnerMessageSequence, 1);
+    await assert.rejects(call("POST", kind, id, "owner-1", { sequence: 1 }, "/read"), { status: 403 });
+    await assert.rejects(call("POST", kind, id, "outsider", { sequence: 1 }, "/read"), { status: 404 });
+    await assert.rejects(call("POST", kind, id, "manager-1", { sequence: 2 }, "/read"), { status: 400 });
+    assert.equal((await call("POST", kind, id, "manager-1", { sequence: 1 }, "/read")).payload.providerReadSequence, 1);
+    assert.equal((await call("POST", kind, id, "manager-1", { sequence: 0 }, "/read")).payload.providerReadSequence, 1);
+    await call("POST", kind, id, "owner-1", { text: "Another question" });
+    assert.equal(store.get(path).lastOwnerMessageSequence, 2);
+    assert.equal(store.get(path).providerReadSequence, 1);
+  });
+}

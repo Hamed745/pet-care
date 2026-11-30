@@ -1,5 +1,6 @@
-const { withLegacyOwnerNames } = require("./bookingDetails.cjs");
 "use strict";
+
+const { withLegacyOwnerNames } = require("./bookingDetails.cjs");
 const { randomUUID } = require("node:crypto");
 const VALID_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const ROLES = ["veterinarian","receptionist"];

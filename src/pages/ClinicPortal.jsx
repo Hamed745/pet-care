@@ -276,7 +276,7 @@ function ClinicAppointments() {
     </div>
     {!loading && !items.length && <p className="text-sm text-ink-500">{tr("No appointments yet. Approved clinics with services will appear in Our Clinics.")}</p>}
     {items.map((item) => <ProviderBookingCard key={item.id} booking={item} kind="clinic" statusLabel={tr(item.status)}>
-      <BookingConversation kind="clinic" bookingId={item.id} status={item.status} provider initialExpanded
+      <BookingConversation kind="clinic" bookingId={item.id} status={item.status} provider initialExpanded ownerName={item.ownerName}
         legacyNote={item.statusReason || ""} lastConversationRole={item.lastConversationRole}/><div className="mt-4 flex flex-wrap items-end gap-2">{item.status === "pending" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"confirmed")}>{tr("Accept")}</Button><div className="w-full sm:w-56"><Textarea label={tr("Rejection reason")} rows={1} maxLength={300} value={rejectionReasons[item.id] || ""} onChange={(event) => setRejectionReasons((current) => ({ ...current, [item.id]: event.target.value }))}/></div><Button size="sm" variant="danger" disabled={busy === item.id || (rejectionReasons[item.id] || "").trim().length < 5} onClick={() => update(item.id,"rejected",rejectionReasons[item.id])}>{tr("Reject")}</Button></>}{item.status === "confirmed" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"completed")}>{tr("Complete")}</Button><Button size="sm" variant="secondary" disabled={busy === item.id} onClick={() => update(item.id,"cancelled")}>{tr("Cancel")}</Button></>}</div></ProviderBookingCard>)}
   </Card>;
 }

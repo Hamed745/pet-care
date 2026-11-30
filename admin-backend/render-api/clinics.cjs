@@ -1,5 +1,6 @@
-const { validateBookingDetails, petBookingSnapshot, bookingOwnerName, withLegacyOwnerNames } = require("./bookingDetails.cjs");
 "use strict";
+
+const { validateBookingDetails, petBookingSnapshot, bookingOwnerName, withLegacyOwnerNames } = require("./bookingDetails.cjs");
 
 const { createHash, randomUUID } = require("node:crypto");
 const { FieldPath } = require("firebase-admin/firestore");
@@ -283,6 +284,8 @@ function appointmentData(snapshot) {
     date: data.date, time: data.time, notes: data.notes || "", status: data.status,
     statusReason: data.statusReason || "",
     conversationMessageCount: Number(data.conversationMessageCount || 0),
+    providerReadSequence: Number(data.providerReadSequence || 0),
+    lastOwnerMessageSequence: Number(data.lastOwnerMessageSequence || 0),
     lastConversationRole: data.lastConversationRole || null,
     lastConversationAt: data.lastConversationAt?.toDate?.()?.toISOString() || null,
     createdAt: data.createdAt?.toDate?.()?.toISOString() || null };

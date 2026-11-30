@@ -85,6 +85,32 @@ function registerBookingConversationRoutes({ app, db, signedInRoute, HttpError, 
     res.json({ messages: records, open, role, limited: messages.size >= MAX_MESSAGES });
   }));
 
+  // A separate authenticated mutation marks only messages actually returned to the provider.
+  // It never changes booking status or message history.
+  app.post("/api/booking-conversations/:kind/:id/read", ...signedInRoute(async (req, res) => {
+    const { schema, ref } = routeDetails(req);
+    const sequence = req.body?.sequence;
+    if (!Number.isSafeInteger(sequence) || sequence < 0 || sequence > MAX_MESSAGES ||
+        Object.keys(req.body || {}).some(key => key !== "sequence")) throw new HttpError(400, "Invalid read sequence.");
+    const booking = await ref.get();
+    if (await participantRole(req.authUser.uid, schema, booking) !== "provider") throw new HttpError(403, "Provider access required.");
+    const providerRef = db.collection(schema.providerCollection).doc(req.authUser.uid);
+    const readSequence = await db.runTransaction(async tx => {
+      const current = await tx.get(ref);
+      const provider = await tx.get(providerRef);
+      const value = current.data() || {};
+      if (!current.exists || value[schema.providerField] !== req.authUser.uid ||
+          !provider.exists || provider.data()?.[schema.managerField] !== req.authUser.uid ||
+          provider.data()?.status !== "approved") throw new HttpError(403, "Approved provider access required.");
+      if (sequence > Number(value.conversationMessageCount || 0)) throw new HttpError(400, "Invalid read sequence.");
+      const next = Math.max(sequence, Number(value.providerReadSequence || 0));
+      if (next > Number(value.providerReadSequence || 0)) tx.update(ref, { providerReadSequence: next });
+      return next;
+    });
+    res.set("Cache-Control", "private, no-store");
+    res.json({ providerReadSequence: readSequence });
+  }));
+
   app.post("/api/booking-conversations/:kind/:id", ...signedInRoute(async (req, res) => {
     const { schema, ref } = routeDetails(req);
     let text;
@@ -117,6 +143,7 @@ function registerBookingConversationRoutes({ app, db, signedInRoute, HttpError, 
       });
       tx.update(ref, {
         conversationMessageCount: count + 1,
+        ...(role === "owner" ? { lastOwnerMessageSequence: count + 1 } : {}),
         lastConversationRole: role,
         lastConversationAt: FieldValue.serverTimestamp(),
       });

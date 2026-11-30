@@ -153,7 +153,7 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
       </>}
       {data&&tab==="requests"&&<Section title={tr("New booking requests")} description={tr("Approve or decline each request before a slot is confirmed.")}>
         {!pending.length?<p className="text-sm text-ink-500">{tr("No pending requests.")}</p>:pending.map(x=><ProviderBookingCard key={x.id} booking={x} kind="clinic" statusLabel={tr(x.status)}>
-          <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider initialExpanded
+          <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider initialExpanded ownerName={x.ownerName} legacyNote={x.statusReason || ""}
             lastConversationRole={x.lastConversationRole}/>
           <p className="mb-3 text-xs text-ink-600">{tr("Choose the appointment day and time before accepting. The pet owner will see the confirmed slot.")}</p>
           <div className="mb-3 grid gap-3 sm:grid-cols-2">
@@ -173,7 +173,7 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
       {data&&tab==="appointments"&&<>
         <Section title={tr("All clinic appointments")} description={tr("Pending, confirmed, completed, cancelled and rejected.")}>
           {!bookings.length?<p className="text-sm text-ink-500">{tr("No appointments recorded.")}</p>:bookings.map(x=><ProviderBookingCard key={x.id} booking={x} kind="clinic" statusLabel={tr(x.status)}>
-            <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider initialExpanded
+            <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider initialExpanded ownerName={x.ownerName} legacyNote={x.statusReason || ""}
               lastConversationRole={x.lastConversationRole}/>
             {x.status==="confirmed"&&<div className="mt-4"><Button size="sm" disabled={busy} onClick={()=>run(()=>clinicApi.updateBooking(x.id,"completed"),"Visit completed.")}>{tr("Complete")}</Button></div>}
           </ProviderBookingCard>)}

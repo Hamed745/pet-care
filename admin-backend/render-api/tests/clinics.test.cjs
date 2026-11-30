@@ -511,7 +511,8 @@ test("appointment ownership, approval and exclusive time slot are enforced by th
   const owner = { uid: "owner-a" };
   const outsider = { uid: "owner-b" };
   const admin = { uid: "admin", petcareAdmin: true };
-  f.docs.set("users/owner-a/pets/pet-a", { ownerUid: "owner-a", name: "Milo" });
+  f.docs.set("adminUserProfiles/owner-a", { name: "Mohamed Ahmed", email: "private@example.com" });
+  f.docs.set("users/owner-a/pets/pet-a", { ownerUid: "owner-a", name: "Milo", type: "Cat", breed: "Mixed", age: 3 });
   f.docs.set("adminPetSummaries/owner-a_pet-legacy", { ownerUid: "owner-a", name: "Bella" });
   await uploadDocuments(f, manager);
   await f.run("POST", "/api/clinics/apply", manager, applicationBody());
@@ -525,7 +526,7 @@ test("appointment ownership, approval and exclusive time slot are enforced by th
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   const details = {
     petId: "pet-a", serviceId: "basic", date: `${values.year}-${values.month}-${values.day}`,
-    time: "14:30", requestId: randomUUID(),
+    time: "14:30", requestId: randomUUID(), petAge: 3, petBreed: "Mixed", vaccinationStatus: "partially_vaccinated",
   };
   await assert.rejects(() => f.run("POST", "/api/clinics/:id/appointments", owner, {
     ...details, time: "23:50", requestId: randomUUID(),
@@ -537,6 +538,13 @@ test("appointment ownership, approval and exclusive time slot are enforced by th
   }, { id: manager.uid })).data.appointment;
   assert.equal(legacyBooking.petName, "Bella");
   const a = (await f.run("POST", "/api/clinics/:id/appointments", owner, details, { id: manager.uid })).data.appointment;
+  assert.equal(a.ownerName, "Mohamed Ahmed");
+  assert.equal(a.petSpecies, "Cat");
+  assert.equal(a.petAge, 3);
+  assert.equal(a.petBreed, "Mixed");
+  assert.equal(a.vaccinationStatus, "partially_vaccinated");
+  assert.equal((await f.run("GET", "/api/clinics/mine/appointments", manager)).data.appointments.find(x => x.id === a.id).ownerName, "Mohamed Ahmed");
+  await assert.rejects(() => f.run("POST", "/api/clinics/:id/appointments", owner, { ...details, requestId: randomUUID(), petAge: -1 }, { id: manager.uid }), { status: 400 });
   const repeated = await f.run("POST", "/api/clinics/:id/appointments", owner, details, { id: manager.uid });
   assert.equal(repeated.status, 200);
   assert.equal(repeated.data.appointment.id, a.id);

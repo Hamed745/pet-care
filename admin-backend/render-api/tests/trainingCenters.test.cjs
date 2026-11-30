@@ -159,12 +159,14 @@ test("visit request is for the owner's own dog, pending until center confirms, c
   const { call, stored } = fixture();
   await enrollCenter(call, "manager");
   await call("POST", "/api/admin/training-centers/:id/decision", { uid: "admin", params: { id: "manager" }, body: { status: "approved" } });
+  stored.set("adminUserProfiles/owner", { name: "Mohamed Ahmed", email: "private@example.com" });
   stored.set("users/owner/pets/dog1", { name: "Rocky", type: "Dog", ownerUid: "owner" });
   stored.set("users/owner/pets/cat1", { name: "Mia", type: "Cat", ownerUid: "owner" });
   const req = { date: "2027-05-15", time: "12:30", petId: "dog1", note: "Pulling on walks" };
   await assert.rejects(call("POST", "/api/training-centers/:id/visits", { uid: "other", params: { id: "manager" }, body: req }), /Choose a dog/);
   await assert.rejects(call("POST", "/api/training-centers/:id/visits", { uid: "owner", params: { id: "manager" }, body: { ...req, petId: "cat1" } }), /Choose a dog/);
   const created = (await call("POST", "/api/training-centers/:id/visits", { uid: "owner", params: { id: "manager" }, body: { ...req, petAge: 2, petBreed: "German Shepherd", vaccinationStatus: "fully_vaccinated" } })).value.visit;
+  assert.equal(created.ownerName, "Mohamed Ahmed");
   assert.equal(created.petAge, 2);
   assert.equal(created.petBreed, "German Shepherd");
   assert.equal(created.petSpecies, "Dog");

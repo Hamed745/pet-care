@@ -20,7 +20,7 @@ function CenterVisitCard({ visit, copy, onDecision, busy }) {
     : visit.status === "confirmed" ? [["completed", copy.complete], ["not_accepted", copy.notAccepted]] : [];
   return <ProviderBookingCard booking={visit} kind="training" statusLabel={trainingStatus(copy, visit.status)}>
     <BookingConversation kind="training" bookingId={visit.id} status={visit.status}
-      provider initialExpanded legacyNote={visit.decisionNote || ""} lastConversationRole={visit.lastConversationRole}/>
+      provider initialExpanded ownerName={visit.ownerName} legacyNote={visit.decisionNote || ""} lastConversationRole={visit.lastConversationRole}/>
     {actions.length > 0 && <div className="mt-4 border-t border-stone-100 pt-4">
       <label className="block text-xs font-bold">{copy.decisionNote}<textarea rows={2} maxLength={350} className={`${input} mt-2`} value={note} onChange={(event) => setNote(event.target.value)}/></label>
       <div className="mt-3 flex flex-wrap gap-2">{actions.map(([status, label]) => <button key={status} disabled={busy === visit.id} type="button" className={status === "confirmed" || status === "completed" ? btn : btn2} onClick={() => onDecision(visit.id, status, note)}>{status === "confirmed" || status === "completed" ? <Check size={15}/> : <X size={15}/>} {label}</button>)}</div>

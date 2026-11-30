@@ -1,5 +1,6 @@
-const { validateBookingDetails, petBookingSnapshot, bookingOwnerName, withLegacyOwnerNames } = require("./bookingDetails.cjs");
 "use strict";
+
+const { validateBookingDetails, petBookingSnapshot, bookingOwnerName, withLegacyOwnerNames } = require("./bookingDetails.cjs");
 
 const { randomUUID } = require("node:crypto");
 const { MAX_DOCUMENT_BYTES, validateDocumentBytes } = require("./clinicDocumentStorage.cjs");

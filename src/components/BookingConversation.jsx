@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { ProviderBookingReadContext } from "./ProviderBookingCard.jsx";
+import { useCallback, useEffect, useState, useContext } from "react";
 import { MessageCircle, RefreshCw, Send } from "lucide-react";
 import { bookingConversationApi } from "../services/bookingConversationApi.js";
 import { useLanguage } from "../i18n/LanguageContext.jsx";
@@ -37,11 +38,12 @@ const textByLanguage = {
 
 export default function BookingConversation({
   kind, bookingId, status, preview = false, provider = false,
-  legacyNote = "", lastConversationRole = null, initialExpanded = false,
+  legacyNote = "", lastConversationRole = null, initialExpanded = false, ownerName = "",
 }) {
   const { language } = useLanguage();
   const copy = language === "ru" ? textByLanguage.ru : textByLanguage.en;
   const [expanded, setExpanded] = useState(initialExpanded);
+  const onRead = useContext(ProviderBookingReadContext);
   const [messages, setMessages] = useState([]);
   const [open, setOpen] = useState(ALLOWED_STATES[kind]?.includes(status) || false);
   const [loading, setLoading] = useState(false);
@@ -80,6 +82,17 @@ export default function BookingConversation({
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [expanded, kind, bookingId, preview]);
+
+  useEffect(() => {
+    if (!provider || !onRead || !expanded || preview || loading || !messages.length) return;
+    const sequence = Math.max(0, ...messages.map(message => Number(message.sequence || 0)));
+    if (!sequence) return;
+    let active = true;
+    bookingConversationApi.markRead(kind, bookingId, sequence).then(result => {
+      if (active) onRead(previous => Math.max(previous, Number(result.providerReadSequence || 0)));
+    }).catch(() => {}); // A failed receipt keeps the new-reply indicator visible.
+    return () => { active = false; };
+  }, [provider, onRead, expanded, preview, loading, messages, kind, bookingId]);
 
   const send = async (event) => {
     event.preventDefault();
@@ -128,7 +141,7 @@ export default function BookingConversation({
             const mine = provider ? message.role === "provider" : message.role === "owner";
             return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[92%] rounded-xl px-3 py-2 ${mine ? "bg-primary-100 text-ink-900" : "border border-stone-200 bg-white text-ink-800"}`}>
-                <p className="text-[11px] font-extrabold">{message.role === "owner" ? copy.owner : providerLabel}</p>
+                <p className="text-[11px] font-extrabold">{message.role === "owner" ? (ownerName || copy.owner) : providerLabel}</p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6">{message.text}</p>
                 {message.createdAt && <time className="mt-1 block text-[10px] text-ink-500" dateTime={message.createdAt}>
                   {new Date(message.createdAt).toLocaleString(language === "ru" ? "ru-RU" : "en-GB")}
