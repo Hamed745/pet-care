@@ -8,6 +8,7 @@ const multer = require("multer");
 const { createClient } = require("@supabase/supabase-js");
 const { registerClinicRoutes } = require("./clinics.cjs");
 const { registerTrainingCenterRoutes } = require("./trainingCenters.cjs");
+const { registerBookingConversationRoutes } = require("./bookingConversations.cjs");
 const { createClinicDocumentStorage, MAX_DOCUMENT_BYTES } = require("./clinicDocumentStorage.cjs");
 const { registerClinicWorkspace } = require("./clinicWorkspace.cjs");
 const { createHash, createHmac, randomUUID } = require("node:crypto");
@@ -323,6 +324,7 @@ registerClinicRoutes({
   documentStorage:clinicDocumentStorage
 });
 registerClinicWorkspace({app,db,signedInRoute,HttpError,FieldValue,audit});
+registerBookingConversationRoutes({ app, db, signedInRoute, HttpError, FieldValue });
 registerTrainingCenterRoutes({
   app, db, signedInRoute, signedInDocumentRoute, adminRoute, HttpError, FieldValue, audit,
   documentStorage:trainingDocumentStorage
