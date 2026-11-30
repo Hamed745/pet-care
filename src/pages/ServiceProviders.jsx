@@ -54,6 +54,12 @@ export default function ServiceProviders() {
           </Link>}
       </article>)}
     </div>
+    {user && <div className="text-center">
+      <button type="button" onClick={() => { switchWorkspace("owner"); navigate("/"); }}
+        className="rounded-xl border border-stone-200 bg-white px-5 py-3 text-sm font-bold text-primary-700 hover:bg-primary-50">
+        {label("Continue as Pet Owner", "Продолжить как владелец питомца")}
+      </button>
+    </div>}
     {!user && <p className="text-center text-sm text-ink-600">{label("Already registered?", "Уже есть аккаунт?")} <Link className="font-bold text-primary-700 underline underline-offset-4" to="/login" state={{ from: "/providers" }}>{label("Sign in and choose a service", "Войдите и выберите услугу")}</Link></p>}
   </main>;
 }
