@@ -5,8 +5,8 @@ export default function AdminPushListener() {
   useEffect(() => {
     let active = true;
     let unsubscribe = () => {};
-    listenForAdminPush(() => {
-      if (active) window.dispatchEvent(new CustomEvent("petcare:push-notification"));
+    listenForAdminPush((payload) => {
+      if (active) window.dispatchEvent(new CustomEvent("petcare:push-notification", { detail: payload }));
     }).then((stop) => {
       unsubscribe = stop;
     }).catch(() => {});
