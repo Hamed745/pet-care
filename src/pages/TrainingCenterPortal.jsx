@@ -5,50 +5,12 @@ import {
   MapPin, PhoneCall, RefreshCw, ShieldCheck, UserRound, X,
 } from "lucide-react";
 import { useApp } from "../store.jsx";
+import { useClinicAudience } from "../clinic/ClinicAudienceContext.jsx";
+import TrainingCenterApplication from "./TrainingCenterApplication.jsx";
 import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { trainingCenterApi } from "../services/trainingCenterApi.js";
 import { trainingCopy, trainingStatus } from "../features/training/trainingCopy.js";
 import { btn, btn2, card, input } from "../ui.js";
-
-const FIELDS = [
-  ["name", "name", 120, true],
-  ["city", "cityField", 100, true],
-  ["region", "region", 100, false],
-  ["address", "addressField", 250, true],
-  ["phone", "phoneField", 32, true],
-  ["description", "description", 650, false],
-  ["mapUrl", "mapLink", 500, false],
-];
-const emptyCenter = () => Object.fromEntries(FIELDS.map(([key]) => [key, ""]));
-
-function CenterForm({ center, copy, onSaved, onCancel }) {
-  const [form, setForm] = useState(() => Object.fromEntries(FIELDS.map(([key]) => [key, center?.[key] || ""])));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const isEdit = Boolean(center);
-
-  const submit = async (event) => {
-    event.preventDefault(); setError(""); setSaving(true);
-    try {
-      const result = isEdit && center.status !== "rejected"
-        ? await trainingCenterApi.updateCenter(form)
-        : await trainingCenterApi.apply(form);
-      onSaved(result.center);
-    } catch (err) { setError(err.message); }
-    finally { setSaving(false); }
-  };
-
-  return <form className={`${card} space-y-5 p-5 sm:p-7`} onSubmit={submit}>
-    <div><p className="text-xs font-extrabold uppercase tracking-wider text-primary-700">{copy.eyebrow}</p><h2 className="mt-2 text-xl font-extrabold">{isEdit ? copy.editProfile : copy.register}</h2><p className="mt-2 text-sm leading-6 text-ink-500">{copy.adminReview}</p></div>
-    {isEdit && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">{copy.editWarning}</p>}
-    <div className="grid gap-4 sm:grid-cols-2">{FIELDS.map(([key, label, maxLength, required]) => <label key={key} className={`block text-sm font-bold ${key === "description" || key === "mapUrl" ? "sm:col-span-2" : ""}`}>
-      {copy[label]}{key === "description" ? <textarea rows={3} maxLength={maxLength} className={`${input} mt-2`} value={form[key]} onChange={(e) => setForm((current) => ({ ...current, [key]: e.target.value }))}/>
-        : <input required={required} type={key === "phone" ? "tel" : key === "mapUrl" ? "url" : "text"} maxLength={maxLength} className={`${input} mt-2`} value={form[key]} onChange={(e) => setForm((current) => ({ ...current, [key]: e.target.value }))} />}
-    </label>)}</div>
-    {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    <div className="flex flex-wrap gap-3"><button className={btn} type="submit" disabled={saving}><ShieldCheck size={16}/>{saving ? copy.saving : isEdit ? copy.saveProfile : copy.submitCenter}</button>{onCancel && <button type="button" className={btn2} onClick={onCancel}>{copy.back}</button>}</div>
-  </form>;
-}
 
 function CenterVisitCard({ visit, copy, onDecision, busy }) {
   const [note, setNote] = useState("");
@@ -71,6 +33,7 @@ function CenterVisitCard({ visit, copy, onDecision, busy }) {
 
 export function TrainingCenterPortal() {
   const { user } = useApp();
+  const { markTrainingCenter } = useClinicAudience();
   const { language } = useLanguage();
   const copy = trainingCopy(language);
   const [center, setCenter] = useState(null);
@@ -116,7 +79,10 @@ export function TrainingCenterPortal() {
     {!user ? <section className={card}><p className="text-sm">{copy.centerLogin}</p><Link className={`${btn} mt-4`} to="/login" state={{ from: "/training/center" }}>{copy.login}</Link></section>
       : pending ? <p role="status" className="py-10 text-center text-sm text-ink-500">{copy.loading}</p> : <>
         {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
-        {(!center || center.status === "rejected" || editing) && <CenterForm key={center?.status || "new"} center={center} copy={copy} onSaved={(updated) => { setCenter(updated); setEditing(false); setVisits([]); }} onCancel={editing ? () => setEditing(false) : undefined}/>}
+        {(!center || ["draft", "rejected", "changes_requested"].includes(center.status) || editing) &&
+          <TrainingCenterApplication key={center?.status || "new"} center={center} copy={copy}
+            onSaved={(updated) => { setCenter(updated); markTrainingCenter(updated); setEditing(false); setVisits([]); }}
+            onCancel={editing ? () => setEditing(false) : undefined}/>}
         {center && !editing && <section className={`${card} p-5 sm:p-6`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><p className="text-xs font-extrabold uppercase tracking-wider text-primary-700">{copy.managedStatus}</p><h2 className="mt-2 text-xl font-extrabold">{center.name}</h2><p className="mt-1 text-sm text-ink-500">{center.address} · {center.city}</p></div>
