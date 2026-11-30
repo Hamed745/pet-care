@@ -1,3 +1,4 @@
+import BookingHistoryTabs, { filterBookingHistory, isCurrentBooking } from "../components/BookingHistoryTabs.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -35,6 +36,8 @@ export function TrainingCenterPortal() {
   const copy = trainingCopy(language);
   const [center, setCenter] = useState(null);
   const [visits, setVisits] = useState([]);
+  const [history, setHistory] = useState(false);
+  const visibleVisits = filterBookingHistory(visits, history);
   const [pending, setPending] = useState(true);
   const [visitsPending, setVisitsPending] = useState(false);
   const [error, setError] = useState("");
@@ -92,8 +95,9 @@ export function TrainingCenterPortal() {
         </section>}
         {center?.status === "approved" && !editing && <section className="space-y-4">
           <div><h2 className="text-xl font-extrabold">{copy.currentVisits}</h2><p className="mt-1 text-sm text-ink-500">{copy.disclaimer}</p></div>
-          {visitsPending ? <p role="status">{copy.loading}</p> : visits.length === 0 ? <div className={`${card} py-10 text-center`}><CalendarDays size={28} className="mx-auto text-primary-700"/><p className="mt-4 font-bold">{copy.noCenterVisits}</p></div>
-            : <div className="grid gap-3 md:grid-cols-2">{visits.map((visit) => <CenterVisitCard key={visit.id} visit={visit} copy={copy} onDecision={decision} busy={busy}/>)}</div>}
+          <BookingHistoryTabs items={visits} history={history} onChange={setHistory}/>
+          {visitsPending ? <p role="status">{copy.loading}</p> : visibleVisits.length === 0 ? <div className={`${card} py-10 text-center`}><CalendarDays size={28} className="mx-auto text-primary-700"/><p className="mt-4 font-bold">{history ? (language === "ru" ? "Нет прошлых записей" : "No past visits") : copy.noCenterVisits}</p></div>
+            : <div className="grid gap-3">{visibleVisits.map((visit) => <CenterVisitCard key={visit.id} visit={visit} copy={copy} onDecision={decision} busy={busy}/>)}</div>}
         </section>}
       </>}
   </main>;

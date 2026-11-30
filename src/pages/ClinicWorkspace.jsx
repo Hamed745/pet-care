@@ -1,3 +1,4 @@
+import BookingHistoryTabs, { filterBookingHistory, isCurrentBooking } from "../components/BookingHistoryTabs.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { UsersRound } from "lucide-react";
@@ -63,6 +64,7 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
   const [recordForm,setRecordForm]=useState(blankVisit);
   const [bookingForm,setBookingForm]=useState(blankBooking);
   const [slotEdits,setSlotEdits]=useState({});
+  const [history,setHistory]=useState(false);
   const [calendarDate,setCalendarDate]=useState(new Date().toISOString().slice(0,10));
   const [settings,setSettings]=useState({notifyNewBookings:true,notifyMedicalRecords:true,privacyContactEmail:""});
   const reload=useCallback(async()=>{
@@ -91,6 +93,7 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
   const matchingPatients=patients.filter(p=>[p.name,p.ownerName,p.breed].join(" ").toLowerCase().includes(search.toLowerCase()));
   const clinicCalendar=useMemo(()=>bookings.filter(b=>b.date===calendarDate).sort((a,b)=>a.time.localeCompare(b.time)),[bookings,calendarDate]);
   const pending=bookings.filter(b=>b.status==="pending");
+  const visibleBookings=filterBookingHistory(bookings,history);
   const totalVisits=records.length;
   const a=data?.analytics||{};
   const navigate=(to)=>{setSearchParams(to==="dashboard"?{}:{section:to});setError("");setNotice("");setSearch("");};
@@ -140,8 +143,8 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
           <Metric label={language==="ru"?"Завершены":"Completed"} value={a.completed||0}/>
         </div>
         <Section title={tr("Today at a glance")} description={tr("Live appointments and clinic activity")}>
-          {bookings.filter(x=>x.date===new Date().toISOString().slice(0,10)).length===0?<p className="text-sm text-ink-500">{tr("No appointments today.")}</p>:
-            bookings.filter(x=>x.date===new Date().toISOString().slice(0,10)).map(x=><div key={x.id} className="flex justify-between gap-3 border-b py-2 text-sm">
+          {bookings.filter(x=>isCurrentBooking(x.status)&&x.date===new Date().toISOString().slice(0,10)).length===0?<p className="text-sm text-ink-500">{tr("No appointments today.")}</p>:
+            bookings.filter(x=>isCurrentBooking(x.status)&&x.date===new Date().toISOString().slice(0,10)).map(x=><div key={x.id} className="flex justify-between gap-3 border-b py-2 text-sm">
               <span>{x.time} · {x.ownerName||tr("Pet Owner")} · {x.petName} · {x.serviceName}</span><Pill value={x.status}/></div>)}
         </Section>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -172,7 +175,8 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
       </Section>}
       {data&&tab==="appointments"&&<>
         <Section title={tr("All clinic appointments")} description={tr("Pending, confirmed, completed, cancelled and rejected.")}>
-          {!bookings.length?<p className="text-sm text-ink-500">{tr("No appointments recorded.")}</p>:bookings.map(x=><ProviderBookingCard key={x.id} booking={x} kind="clinic" statusLabel={tr(x.status)}>
+          <BookingHistoryTabs items={bookings} history={history} onChange={setHistory}/>
+          {!visibleBookings.length?<p className="text-sm text-ink-500">{history ? (language==="ru"?"Нет прошлых записей":"No past appointments") : tr("No appointments recorded.")}</p>:visibleBookings.map(x=><ProviderBookingCard key={x.id} booking={x} kind="clinic" statusLabel={tr(x.status)}>
             <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider initialExpanded ownerName={x.ownerName} legacyNote={x.statusReason || ""}
               lastConversationRole={x.lastConversationRole}/>
             {x.status==="confirmed"&&<div className="mt-4"><Button size="sm" disabled={busy} onClick={()=>run(()=>clinicApi.updateBooking(x.id,"completed"),"Visit completed.")}>{tr("Complete")}</Button></div>}

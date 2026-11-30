@@ -8,7 +8,7 @@ const BOOKING_KINDS = Object.freeze({
     providerCollection: "clinicBranches",
     providerField: "clinicId",
     managerField: "ownerUid",
-    activeStatuses: ["pending", "confirmed"],
+    activeStatuses: ["pending"],
     providerRole: "clinic",
   },
   training: {
@@ -16,7 +16,7 @@ const BOOKING_KINDS = Object.freeze({
     providerCollection: "trainingCenters",
     providerField: "centerId",
     managerField: "managerUid",
-    activeStatuses: ["requested", "confirmed"],
+    activeStatuses: ["requested"],
     providerRole: "center",
   },
 });
@@ -102,6 +102,7 @@ function registerBookingConversationRoutes({ app, db, signedInRoute, HttpError, 
       if (!current.exists || value[schema.providerField] !== req.authUser.uid ||
           !provider.exists || provider.data()?.[schema.managerField] !== req.authUser.uid ||
           provider.data()?.status !== "approved") throw new HttpError(403, "Approved provider access required.");
+      if (!schema.activeStatuses.includes(value.status)) throw new HttpError(409, "This booking is no longer awaiting confirmation.");
       if (sequence > Number(value.conversationMessageCount || 0)) throw new HttpError(400, "Invalid read sequence.");
       const next = Math.max(sequence, Number(value.providerReadSequence || 0));
       if (next > Number(value.providerReadSequence || 0)) tx.update(ref, { providerReadSequence: next });
@@ -132,7 +133,7 @@ function registerBookingConversationRoutes({ app, db, signedInRoute, HttpError, 
         throw new HttpError(403, "You are not a participant in this booking.");
       }
       if (!schema.activeStatuses.includes(current.data()?.status)) {
-        throw new HttpError(409, "This booking is closed. Replies are read-only.");
+        throw new HttpError(409, "Messages are available only before booking confirmation.");
       }
       const count = Number(current.data()?.conversationMessageCount || 0);
       if (!Number.isSafeInteger(count) || count >= MAX_MESSAGES) {

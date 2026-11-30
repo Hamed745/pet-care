@@ -132,11 +132,15 @@ for (const kind of ["clinic", "training"]) {
     assert.equal((await call("GET", kind, id, "owner-1")).payload.role, "owner");
   });
 
-  test(`${kind}: conversation continues when confirmed but becomes read-only after closure`, async () => {
+  test(`${kind}: conversation stops at confirmation and remains closed after completion`, async () => {
     const { store, call } = fixture();
-    const id = setup(store, kind, "confirmed");
+    const id = setup(store, kind, starting);
     const parent = kind === "clinic" ? "clinicAppointments" : "trainingAssessmentVisits";
     await call("POST", kind, id, "owner-1", { text: "Can I bring a vaccination record?" });
+    store.set(`${parent}/${id}`, { ...store.get(`${parent}/${id}`), status: "confirmed" });
+    assert.equal((await call("GET", kind, id, "owner-1")).payload.open, false);
+    await assert.rejects(call("POST", kind, id, "owner-1", { text: "More" }), { status: 409 });
+    await assert.rejects(call("POST", kind, id, "manager-1", { text: "More" }), { status: 409 });
     store.set(`${parent}/${id}`, { ...store.get(`${parent}/${id}`), status: "completed" });
     const list = await call("GET", kind, id, "owner-1");
     assert.equal(list.payload.open, false);
@@ -167,7 +171,7 @@ test("publicMessage never includes private Firebase sender UID", () => {
 for (const kind of ["clinic", "training"]) {
   test(`${kind}: only an approved provider can mark received messages read`, async () => {
     const { store, call } = fixture();
-    const id = setup(store, kind, "confirmed");
+    const id = setup(store, kind, kind === "clinic" ? "pending" : "requested");
     const path = (kind === "clinic" ? "clinicAppointments" : "trainingAssessmentVisits") + "/" + id;
     await call("POST", kind, id, "owner-1", { text: "New question" });
     assert.equal(store.get(path).lastOwnerMessageSequence, 1);

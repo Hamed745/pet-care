@@ -1,3 +1,4 @@
+import BookingHistoryTabs, { filterBookingHistory, isCurrentBooking } from "../components/BookingHistoryTabs.jsx";
 import PetBookingFields, { petBookingDefaults } from "../components/PetBookingFields.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -72,6 +73,8 @@ export default function ClinicDirectory({ showMap = false }) {
   const tr = (en, ru) => isRussian ? ru : en;
   const [clinics, setClinics] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [history, setHistory] = useState(false);
+  const visibleBookings = filterBookingHistory(bookings, history);
   const [search, setSearch] = useState("");
   const [region, setRegion] = useState("");
   const [city, setCity] = useState("");
@@ -169,6 +172,6 @@ export default function ClinicDirectory({ showMap = false }) {
         </div>
       </Card>)}
     </div>
-    {user && <Card className="space-y-3"><h2 className="text-lg font-extrabold">{tr("Your PetCare clinic appointments","Мои записи в клиники PetCare")}</h2>{!bookings.length ? <p className="text-sm text-ink-500">{tr("No clinic booking requests yet.","Заявок на запись пока нет.")}</p> : bookings.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 p-3"><div><strong className="text-sm">{item.clinicName} · {item.petName}</strong><p className="text-xs text-ink-600">{item.serviceName} · {item.date} {item.time} · {clinicText(isRussian?"ru":"en",item.status)}</p></div>{["pending","confirmed"].includes(item.status) && <Button size="sm" variant="secondary" disabled={busy === item.id} onClick={() => cancel(item.id)}>{tr("Cancel request","Отменить заявку")}</Button>}</div>)}</Card>}
+    {user && <Card className="space-y-3"><h2 className="text-lg font-extrabold">{tr("Your PetCare clinic appointments","Мои записи в клиники PetCare")}</h2><BookingHistoryTabs items={bookings} history={history} onChange={setHistory}/>{!visibleBookings.length ? <p className="text-sm text-ink-500">{tr("No clinic booking requests yet.","Заявок на запись пока нет.")}</p> : visibleBookings.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 p-3"><div><strong className="text-sm">{item.clinicName} · {item.petName}</strong><p className="text-xs text-ink-600">{item.serviceName} · {item.date} {item.time} · {clinicText(isRussian?"ru":"en",item.status)}</p></div>{["pending","confirmed"].includes(item.status) && <Button size="sm" variant="secondary" disabled={busy === item.id} onClick={() => cancel(item.id)}>{tr("Cancel request","Отменить заявку")}</Button>}</div>)}</Card>}
   </div>;
 }
