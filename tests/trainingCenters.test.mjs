@@ -46,7 +46,7 @@ test("Users can find training centers from home and the shared navigation", () =
   const layout = source("src/components/Layout.jsx");
   assert.match(home, /to: "\/training", title:/);
   assert.match(layout, /\["\/training", t\("training.nav"/);
-  assert.match(layout, /to="\/training\/center"/);
+  assert.match(layout, /to="\/providers"/);
   assert.doesNotMatch(layout, /to="\/admin\/training-centers"/);
 });
 
@@ -55,6 +55,7 @@ test("Center manager owns confirmations and admin owns publication approvals", (
   const backend = source("admin-backend/render-api/trainingCenters.cjs");
   assert.match(page, /trainingCenterApi\.decideVisit/);
   assert.match(page, /trainingCenterApi\.reviewCenter/);
+  assert.match(page, /trainingCenterApi\.adminDownloadDocument/);
   assert.match(backend, /req\.authUser\.uid/);
   assert.match(backend, /requireManaged\(req, true\)/);
   assert.match(backend, /\/api\/admin\/training-centers\/\:id\/decision/);

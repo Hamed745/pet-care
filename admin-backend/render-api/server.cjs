@@ -81,6 +81,19 @@ const clinicDocumentStorage = createClinicDocumentStorage({
   demoUploadsEnabled:process.env.CLINIC_DEMO_UPLOADS_ENABLED !== "false",
   FieldValue
 });
+// Physically separate storage namespace, metadata and orphan tracking.
+// Only fictional DEMO documents are accepted without a malware scanner.
+const trainingDocumentStorage = createClinicDocumentStorage({
+  db, supabaseClient, bucketName:supabaseBucket,
+  collectionName:"trainingCenters",
+  documentKinds:new Set(["business_registration","trainer_qualification"]),
+  orphanCollection:"trainingDocumentOrphans", orphanOwnerField:"centerUid",
+  objectPrefix:"training-verification",
+  productionUploadsEnabled:false,
+  // Opt-in only: never silently accept unscanned user documents in production.
+  demoUploadsEnabled:process.env.TRAINING_DEMO_UPLOADS_ENABLED === "true",
+  FieldValue
+});
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -310,7 +323,10 @@ registerClinicRoutes({
   documentStorage:clinicDocumentStorage
 });
 registerClinicWorkspace({app,db,signedInRoute,HttpError,FieldValue,audit});
-registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, HttpError, FieldValue, audit });
+registerTrainingCenterRoutes({
+  app, db, signedInRoute, signedInDocumentRoute, adminRoute, HttpError, FieldValue, audit,
+  documentStorage:trainingDocumentStorage
+});
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "petcare-admin-api" });

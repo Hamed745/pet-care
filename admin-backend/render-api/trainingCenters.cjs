@@ -1,11 +1,14 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
+const { MAX_DOCUMENT_BYTES, validateDocumentBytes } = require("./clinicDocumentStorage.cjs");
 
 const CENTERS = "trainingCenters";
 const VISITS = "trainingAssessmentVisits";
 const ACTIVE_VISITS = new Set(["requested", "confirmed"]);
-const DECISIONS = new Set(["approved", "rejected", "suspended"]);
+const DECISIONS = new Set(["approved", "rejected", "changes_requested", "suspended"]);
+const TRAINING_DOCUMENTS = Object.freeze(["business_registration", "trainer_qualification"]);
+const DOCUMENT_CONSENT_VERSION = "training-verification-demo-v1";
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 function inputText(value, label, max = 200, required = true) {
@@ -17,7 +20,7 @@ function inputText(value, label, max = 200, required = true) {
 
 function centerProfile(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid training center.");
-  const keys = ["name", "city", "region", "address", "phone", "description", "mapUrl"];
+  const keys = ["name", "managerName", "city", "region", "address", "phone", "description", "mapUrl", "experienceSummary"];
   if (Object.keys(value).some((key) => !keys.includes(key))) throw new Error("Invalid training center fields.");
   const phone = inputText(value.phone, "telephone", 32);
   if (!/^[+\d\s()-]{7,32}$/.test(phone)) throw new Error("Invalid telephone number.");
@@ -32,6 +35,8 @@ function centerProfile(value) {
   }
   return {
     name: inputText(value.name, "center name", 120),
+    managerName: inputText(value.managerName, "center manager", 120),
+    experienceSummary: inputText(value.experienceSummary || "", "training experience", 600, false),
     city: inputText(value.city, "city", 100),
     region: inputText(value.region || "", "region", 100, false),
     address: inputText(value.address, "address", 250),
@@ -86,7 +91,10 @@ function publicCenter(snapshot) {
   };
 }
 
-function registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, HttpError, FieldValue, audit }) {
+function registerTrainingCenterRoutes({
+  app, db, signedInRoute, signedInDocumentRoute = signedInRoute,
+  adminRoute, HttpError, FieldValue, audit, documentStorage = null,
+}) {
   const centers = db.collection(CENTERS);
   const visits = db.collection(VISITS);
   const validId = (id) => {
@@ -98,6 +106,27 @@ function registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, Http
     catch (error) { throw new HttpError(400, error.message); }
   };
   const own = (req) => centers.doc(req.authUser.uid);
+  const checkDocument = (kind) => {
+    if (!TRAINING_DOCUMENTS.includes(kind)) throw new HttpError(400, "Unknown verification document.");
+    return kind;
+  };
+  const readyStorage = async () => {
+    if (!documentStorage?.enabled || !(await documentStorage.verify())) {
+      throw new HttpError(503, "Private training document uploads are unavailable. Do not upload personal documents.");
+    }
+  };
+  const allowApplicationEdit = (snap, uid) =>
+    !snap.exists || (snap.data()?.managerUid === uid &&
+      ["draft", "rejected", "changes_requested"].includes(snap.data().status));
+  const requireVerifiedDocuments = async (uid, ref) => {
+    await readyStorage();
+    for (const kind of TRAINING_DOCUMENTS) {
+      const doc = await ref.collection("verificationDocuments").doc(kind).get();
+      if (!doc.exists || !(await documentStorage.getMetadata(uid, kind))) {
+        throw new HttpError(400, "Both private verification documents must be uploaded before approval.");
+      }
+    }
+  };
   const requireManaged = async (req, approved = false) => {
     const snapshot = await own(req).get();
     if (!snapshot.exists || snapshot.data()?.managerUid !== req.authUser.uid) {
@@ -108,6 +137,33 @@ function registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, Http
     }
     return snapshot;
   };
+
+  // Resolve authenticated workspace types with one server-backed call.
+  // Account-registration choices in the browser never grant permissions.
+  app.get("/api/me/provider-roles", ...signedInRoute(async (req, res) => {
+    const uid = req.authUser.uid;
+    const [clinic, center] = await Promise.all([
+      db.collection("clinicBranches").doc(uid).get(), centers.doc(uid).get(),
+    ]);
+    const validClinic = clinic.exists && clinic.data()?.ownerUid === uid;
+    const validCenter = center.exists && center.data()?.managerUid === uid;
+    const project = (snapshot) => ({ id: snapshot.id, name: snapshot.data().name || "", status: snapshot.data().status || "draft" });
+    res.set("Cache-Control", "private, no-store");
+    res.json({ clinic: validClinic ? project(clinic) : null, center: validCenter ? project(center) : null });
+  }));
+
+  app.get("/api/training-centers/verification-config", async (_req, res, next) => {
+    try {
+      const uploadEnabled = Boolean(documentStorage?.enabled && await documentStorage.verify());
+      res.set("Cache-Control", "no-store");
+      res.json({
+        uploadEnabled, demoUploads: documentStorage?.demoMode === true,
+        emulatorDocuments: documentStorage?.mode === "emulator",
+        acceptedMimeTypes: ["application/pdf","image/jpeg","image/png"],
+        maxDocumentBytes: MAX_DOCUMENT_BYTES,
+      });
+    } catch { next(new HttpError(503, "Private training document storage is unavailable.")); }
+  });
 
   // Public projection: no manager IDs, emails, review reasons, documents, or unpublished centers.
   app.get("/api/training-centers", async (req, res, next) => {
@@ -124,23 +180,110 @@ function registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, Http
     res.json({ center: snapshot.exists && snapshot.data().managerUid === req.authUser.uid ? serialize(snapshot) : null });
   }));
 
-  app.post("/api/training-centers/mine", ...signedInRoute(async (req, res) => {
+  // A profile can be saved as a draft, but a submitted center requires verification.
+  app.put("/api/training-centers/mine/draft", ...signedInRoute(async (req, res) => {
     const profile = checked(centerProfile, req.body?.center);
     const uid = req.authUser.uid;
     const ref = own(req);
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (snap.exists && !["rejected", "draft"].includes(snap.data()?.status)) {
-        throw new HttpError(409, "Your training center application is already submitted.");
-      }
+      const previous = await tx.get(ref);
+      if (!allowApplicationEdit(previous, uid)) throw new HttpError(409, "This center application cannot be edited.");
       tx.set(ref, {
         ...profile, managerUid: uid, managerEmail: req.authUser.email || "",
-        status: "pending", reviewReason: "", updatedAt: FieldValue.serverTimestamp(),
-        ...(!snap.exists ? { createdAt: FieldValue.serverTimestamp() } : {}),
+        status: "draft", updatedAt: FieldValue.serverTimestamp(),
+        ...(!previous.exists ? { createdAt: FieldValue.serverTimestamp() } : {}),
+      }, { merge: true });
+    });
+    res.set("Cache-Control", "private, no-store");
+    res.json({ center: serialize(await ref.get()) });
+  }));
+
+  app.post("/api/training-centers/mine/document-consent", ...signedInRoute(async (req, res) => {
+    if (req.body?.accepted !== true || req.body?.version !== DOCUMENT_CONSENT_VERSION) {
+      throw new HttpError(400, "Accept the training verification privacy notice.");
+    }
+    const ref = own(req), uid = req.authUser.uid;
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || !allowApplicationEdit(snap, uid)) throw new HttpError(409, "Save a center draft first.");
+      tx.update(ref, { documentConsent: {
+        acceptedBy: uid, version: DOCUMENT_CONSENT_VERSION,
+        acceptedAt: FieldValue.serverTimestamp(), legalReviewStatus: "pending",
+      }, updatedAt: FieldValue.serverTimestamp() });
+    });
+    await audit(uid, "training.document_consent", uid);
+    res.json({ accepted: true, version: DOCUMENT_CONSENT_VERSION });
+  }));
+
+  app.get("/api/training-centers/mine/documents", ...signedInRoute(async (req, res) => {
+    const uid = req.authUser.uid;
+    const ref = own(req), snap = await ref.get();
+    if (!snap.exists || snap.data()?.managerUid !== uid) throw new HttpError(404, "Training center not found.");
+    const documents = await Promise.all(TRAINING_DOCUMENTS.map(async (kind) =>
+      ({ kind, metadata: await documentStorage?.getMetadata(uid, kind) || null })));
+    res.set("Cache-Control", "private, no-store");
+    res.json({ documents });
+  }));
+
+  app.post("/api/training-centers/mine/documents/:kind", ...signedInDocumentRoute(async (req, res) => {
+    const kind = checkDocument(req.params.kind);
+    await readyStorage();
+    const uid = req.authUser.uid;
+    const ref = own(req);
+    const snap = await ref.get();
+    if (!snap.exists || !allowApplicationEdit(snap, uid)) throw new HttpError(409, "Save a center draft before uploading.");
+    if (snap.data()?.documentConsent?.version !== DOCUMENT_CONSENT_VERSION ||
+        snap.data()?.documentConsent?.acceptedBy !== uid) {
+      throw new HttpError(400, "Accept the private verification document notice before uploading.");
+    }
+    const bytes = checked((value) => validateDocumentBytes(value, req.file?.mimetype), req.file?.buffer);
+    let metadata;
+    try { metadata = await documentStorage.store(uid, kind, bytes); }
+    catch { throw new HttpError(503, "Private verification document upload failed."); }
+    const docRef = ref.collection("verificationDocuments").doc(kind);
+    let old = null;
+    try {
+      await db.runTransaction(async (tx) => {
+        const current = await tx.get(ref);
+        if (!allowApplicationEdit(current, uid)) throw new HttpError(409, "Application is no longer editable.");
+        const previous = await tx.get(docRef);
+        old = previous.exists ? previous.data() : null;
+        tx.set(docRef, { ...metadata, updatedAt: FieldValue.serverTimestamp() });
+      });
+    } catch (error) {
+      await documentStorage.remove(uid, kind, metadata).catch(() => {});
+      throw error;
+    }
+    if (old) await documentStorage.remove(uid, kind, old).catch(() => {});
+    await audit(uid, "training.document_uploaded", uid, kind);
+    res.set("Cache-Control", "private, no-store");
+    res.status(201).json({ document: await documentStorage.getMetadata(uid, kind) });
+  }));
+
+  app.post("/api/training-centers/mine", ...signedInRoute(async (req, res) => {
+    const profile = checked(centerProfile, req.body?.center);
+    const uid = req.authUser.uid, ref = own(req);
+    await requireVerifiedDocuments(uid, ref);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || !allowApplicationEdit(snap, uid)) {
+        throw new HttpError(409, "Save a draft before submitting the training center.");
+      }
+      if (snap.data()?.documentConsent?.version !== DOCUMENT_CONSENT_VERSION ||
+          snap.data()?.documentConsent?.acceptedBy !== uid) {
+        throw new HttpError(400, "Accept the verification privacy notice first.");
+      }
+      const docs = await Promise.all(TRAINING_DOCUMENTS.map((kind) =>
+        tx.get(ref.collection("verificationDocuments").doc(kind))));
+      if (docs.some((doc) => !doc.exists)) throw new HttpError(400, "Verification documents are missing.");
+      tx.set(ref, {
+        ...profile, managerUid: uid, managerEmail: req.authUser.email || "",
+        status: "pending", reviewReason: "", submittedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
     });
     await audit(uid, "training.center_application", uid);
-    res.status(201).json({ center: serialize(await ref.get()) });
+    res.json({ center: serialize(await ref.get()) });
   }));
 
   app.put("/api/training-centers/mine", ...signedInRoute(async (req, res) => {
@@ -250,6 +393,30 @@ function registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, Http
     res.json({ centers: found.docs.map(serialize) });
   }));
 
+  app.get("/api/admin/training-centers/:id/documents", ...adminRoute(async (req, res) => {
+    const id = validId(req.params.id);
+    const snap = await centers.doc(id).get();
+    if (!snap.exists) throw new HttpError(404, "Training center not found.");
+    const documents = await Promise.all(TRAINING_DOCUMENTS.map(async (kind) => ({
+      kind, metadata: await documentStorage?.getMetadata(id, kind) || null,
+    })));
+    res.set("Cache-Control", "private, no-store");
+    res.json({ documents });
+  }));
+
+  app.get("/api/admin/training-centers/:id/documents/:kind", ...adminRoute(async (req, res) => {
+    const id = validId(req.params.id), kind = checkDocument(req.params.kind);
+    const snap = await centers.doc(id).get();
+    if (!snap.exists) throw new HttpError(404, "Training center not found.");
+    const file = await documentStorage?.read(id, kind);
+    if (!file) throw new HttpError(404, "Verification document not found.");
+    res.set("Cache-Control", "private, no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("Content-Type", file.mimeType);
+    res.set("Content-Disposition", `attachment; filename="training-${kind}.${file.mimeType === "application/pdf" ? "pdf" : file.mimeType === "image/jpeg" ? "jpg" : "png"}"`);
+    res.send(file.bytes);
+  }));
+
   app.post("/api/admin/training-centers/:id/decision", ...adminRoute(async (req, res) => {
     const id = validId(req.params.id);
     const status = req.body?.status;
@@ -260,8 +427,16 @@ function registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, Http
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new HttpError(404, "Training center not found.");
-      if (status === "approved" && !["pending", "approved"].includes(snap.data()?.status)) {
+      if (status === "approved" && snap.data()?.status !== "pending") {
         throw new HttpError(409, "Only pending centers can be approved.");
+      }
+      if (status === "approved") {
+        if (snap.data()?.documentConsent?.version !== DOCUMENT_CONSENT_VERSION) {
+          throw new HttpError(409, "Verification documents and consent are required.");
+        }
+        const docs = await Promise.all(TRAINING_DOCUMENTS.map(kind =>
+          tx.get(ref.collection("verificationDocuments").doc(kind))));
+        if (docs.some(doc => !doc.exists)) throw new HttpError(409, "Verification documents are missing.");
       }
       tx.update(ref, { status, reviewReason: reason, reviewedBy: req.authUser.uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     });
@@ -272,4 +447,5 @@ function registerTrainingCenterRoutes({ app, db, signedInRoute, adminRoute, Http
 
 module.exports = {
   centerProfile, validVisitDate, visitRequest, publicCenter, registerTrainingCenterRoutes,
+  TRAINING_DOCUMENTS, DOCUMENT_CONSENT_VERSION,
 };

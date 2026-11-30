@@ -10,10 +10,12 @@ const workspace = source("src/pages/ClinicWorkspace.jsx");
 const portal = source("src/pages/ClinicPortal.jsx");
 const auth = source("src/pages/Auth.jsx");
 
-test("clinic mode is resolved from the authenticated branch API and a per-user signup intent", () => {
-  assert.match(context,/clinicApi\.mine\(\)/);
+test("clinic and training modes are resolved from a single authenticated API and per-user intents", () => {
+  assert.match(context,/trainingCenterApi\.roles\(\)/);
   assert.match(context,/result\.clinic/);
-  assert.match(context,/PREFIX \+ uid/);
+  assert.match(context,/result\.center/);
+  assert.match(context,/CLINIC_PREFIX \+ uid/);
+  assert.match(context,/TRAINING_PREFIX \+ uid/);
   assert.match(context,/requestId\.current !== id/);
   assert.match(auth,/rememberClinicIntent\(credential\.user\.uid\)/);
   assert.match(portal,/markClinic\(updated\)/);
@@ -22,8 +24,11 @@ test("clinic mode is resolved from the authenticated branch API and a per-user s
 
 test("clinic manager never sees owner routes, store, adoption or the public navbar", () => {
   assert.match(layout,/if \(audience\.isClinic\)/);
-  assert.match(layout,/location\.pathname !== "\/clinic"/);
+  assert.match(layout,/location\.pathname === "\/clinic"/);
+  assert.match(layout,/location\.pathname !== "\/providers"/);
   assert.match(layout,/<Navigate to="\/clinic" replace/);
+  assert.match(layout,/<TrainingCenterShell toastItems=\{toastItems\}/);
+  assert.match(layout,/<Navigate to="\/training\/center" replace/);
   assert.match(layout,/<ClinicShell toastItems=\{toastItems\}/);
   const only = shell.slice(shell.indexOf("const links"),shell.indexOf("export default"));
   for(const forbidden of ["/store","/adoption","/pets","/bookings","/nearby","/wishlist","/cart"]) {

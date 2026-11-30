@@ -42,6 +42,7 @@ const AdminApp = lazy(() => import("./admin/AdminApp.jsx"));
 const AdminGate = lazy(() => import("./admin/AdminGate.jsx"));
 const ClinicPortal = lazy(() => import("./pages/ClinicPortal.jsx"));
 const ClinicDirectory = lazy(() => import("./pages/ClinicDirectory.jsx"));
+const ServiceProviders = lazy(() => import("./pages/ServiceProviders.jsx"));
 const TrainingDirectory = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.TrainingDirectory })));
 const TrainingCenterDetails = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.TrainingCenterDetails })));
 const MyTrainingVisits = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.MyTrainingVisits })));
@@ -70,6 +71,7 @@ export default function App() {
     <Layout>
         <Suspense fallback={<LoadingPage />}><Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/providers" element={<ServiceProviders />} />
           <Route path="/training" element={<TrainingDirectory />} />
           <Route path="/training/visits" element={<MyTrainingVisits />} />
           <Route path="/training/center" element={<TrainingCenterPortal />} />
