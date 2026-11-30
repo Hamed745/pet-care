@@ -6,6 +6,7 @@ import { Button, Card, Input, PageHeader, Select, Textarea } from "../components
 import { clinicApi } from "../services/clinicApi.js";
 import { clinicWorkspaceApi } from "../services/clinicWorkspaceApi.js";
 import { clinicText } from "../clinic/clinicTranslations.js";
+import BookingConversation from "../components/BookingConversation.jsx";
 
 // Keep the default clinic workspace focused on daily work. Other older CRUD
 // features remain in the codebase but are not linked from the clinic interface.
@@ -156,6 +157,8 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
           {x.doctorName && <p className="mt-2 text-sm font-semibold">{tr("Requested doctor:")} {x.doctorName}</p>}
           {x.contactPhone && <p className="mt-1 text-sm">{tr("Contact:")} {x.contactPhone}</p>}
           <p className="my-2 text-sm">{x.notes||""}</p>
+          <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider
+            lastConversationRole={x.lastConversationRole}/>
           <p className="mb-3 text-xs text-ink-600">{tr("Choose the appointment day and time before accepting. The pet owner will see the confirmed slot.")}</p>
           <div className="mb-3 grid gap-3 sm:grid-cols-2">
             <Field type="date" label={tr("Confirm date")} required value={slotEdits[x.id]?.date ?? x.date}
@@ -174,7 +177,10 @@ export default function ClinicWorkspace({clinic,onSaved,core}){
       {data&&tab==="appointments"&&<>
         <Section title={tr("All clinic appointments")} description={tr("Pending, confirmed, completed, cancelled and rejected.")}>
           {!bookings.length?<p className="text-sm text-ink-500">{tr("No appointments recorded.")}</p>:bookings.map(x=><div key={x.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3 text-sm">
-            <div><strong>{x.petName||tr("Patient")} · {x.serviceName}</strong><p className="text-xs text-ink-500">{fmtDate(x.date,language)} · {x.time}{x.doctorName?" · "+x.doctorName:""}</p></div>
+            <div className="w-full min-w-0 flex-1"><strong>{x.petName||tr("Patient")} · {x.serviceName}</strong><p className="text-xs text-ink-500">{fmtDate(x.date,language)} · {x.time}{x.doctorName?" · "+x.doctorName:""}</p>
+              <BookingConversation kind="clinic" bookingId={x.id} status={x.status} provider
+                lastConversationRole={x.lastConversationRole}/>
+            </div>
             <div className="flex gap-2"><Pill value={x.status}/>{x.status==="confirmed"&&<Button size="sm" disabled={busy} onClick={()=>run(()=>clinicApi.updateBooking(x.id,"completed"),"Visit completed.")}>{tr("Complete")}</Button>}</div>
           </div>)}
         </Section>
