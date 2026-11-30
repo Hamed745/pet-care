@@ -1,7 +1,8 @@
-import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
+import { deleteToken, getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
 import { app } from "../firebase.js";
 import { adminApi } from "./adminApi.js";
 import { explainAdminPushError } from "./adminPushErrors.js";
+import { isPetCareMessagingWorker, readAdminPushHealth, validateVapidPublicKey } from "./adminPushHealth.js";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -12,7 +13,10 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
+const vapidKey = String(import.meta.env.VITE_FIREBASE_VAPID_KEY || "").trim();
+
+// Public key only. Validate locally before contacting the browser push service.
+export function getAdminPushHealth() { return readAdminPushHealth(vapidKey); }
 
 async function waitForActiveWorker(registration) {
   if (registration.active?.state === "activated") return;
@@ -50,14 +54,16 @@ export async function isAdminPushSupported() {
     typeof window !== "undefined" &&
     "Notification" in window &&
     "serviceWorker" in navigator &&
-    vapidKey &&
+    validateVapidPublicKey(vapidKey).valid &&
     await isSupported().catch(() => false)
   );
 }
 
-export async function registerAdminPush() {
+export async function registerAdminPush({ repair = false } = {}) {
+  const validation = validateVapidPublicKey(vapidKey);
+  if (!validation.valid) throw new Error(validation.reason);
   if (!(await isAdminPushSupported())) {
-    throw new Error("Push notifications are not supported in this browser or Firebase messaging is not configured.");
+    throw new Error("Web Push is unavailable here. Use HTTPS, check browser support and enable notifications.");
   }
   if (Notification.permission === "denied") {
     throw new Error("Notifications are blocked by this browser. Enable them in site settings, then try again.");
@@ -70,6 +76,19 @@ export async function registerAdminPush() {
 
   let registration;
   try {
+    // Explicit user action: repair an old FCM subscription without touching other
+    // service workers on the origin. Do not perform destructive recovery at startup.
+    if (repair) {
+      const previous = await navigator.serviceWorker.getRegistration("/");
+      const activeWorker = previous?.active || previous?.waiting || previous?.installing;
+      if (previous && isPetCareMessagingWorker(activeWorker?.scriptURL, window.location.origin)) {
+        const subscription = await previous.pushManager.getSubscription();
+        if (subscription) {
+          await deleteToken(getMessaging(app)).catch(() => false);
+          await subscription.unsubscribe();
+        }
+      }
+    }
     registration = await navigator.serviceWorker.register(serviceWorkerUrl(), {
       scope: "/",
       updateViaCache: "none",
@@ -99,6 +118,10 @@ export async function registerAdminPush() {
   return { token, registration };
 }
 
+export async function repairAdminPush() {
+  return registerAdminPush({ repair: true });
+}
+
 export async function unregisterAdminPush() {
   if (!(await isAdminPushSupported())) return;
   const registration = await navigator.serviceWorker.getRegistration("/");
@@ -111,7 +134,7 @@ export async function unregisterAdminPush() {
   }).catch(() => "");
   if (token) {
     await adminApi.unregisterPushToken(token);
-    await (await import("firebase/messaging")).deleteToken(messaging).catch(() => false);
+    await deleteToken(messaging).catch(() => false);
   }
 }
 
