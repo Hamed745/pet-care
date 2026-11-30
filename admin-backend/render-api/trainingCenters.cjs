@@ -1,5 +1,7 @@
 "use strict";
 
+const { validateBookingDetails, petBookingSnapshot, bookingOwnerName, withLegacyOwnerNames } = require("./bookingDetails.cjs");
+
 const { randomUUID } = require("node:crypto");
 const { MAX_DOCUMENT_BYTES, validateDocumentBytes } = require("./clinicDocumentStorage.cjs");
 
@@ -64,7 +66,7 @@ function validVisitDate(date, time, now = Date.now()) {
 
 function visitRequest(value, now = Date.now()) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).some((key) => !["petId", "date", "time", "note"].includes(key))) {
+      Object.keys(value).some((key) => !["petId", "date", "time", "note", "petAge", "petBreed", "vaccinationStatus"].includes(key))) {
     throw new Error("Invalid assessment request.");
   }
   const petId = inputText(String(value.petId ?? ""), "dog", 80);
@@ -73,7 +75,7 @@ function visitRequest(value, now = Date.now()) {
   const time = inputText(value.time, "time", 5);
   if (!validVisitDate(date, time, now)) throw new Error("Select a valid visit date and time.");
   const note = inputText(value.note || "", "notes", 500, false);
-  return { petId, date, time, note };
+  return { petId, date, time, note, ...validateBookingDetails(value) };
 }
 
 function serialize(snapshot) {
@@ -308,7 +310,7 @@ function registerTrainingCenterRoutes({
     await requireManaged(req);
     const found = await visits.where("centerId", "==", req.authUser.uid).limit(200).get();
     res.set("Cache-Control", "private, no-store");
-    res.json({ visits: found.docs.map(serialize).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) });
+    res.json({ visits: (await withLegacyOwnerNames(db, found.docs.map(serialize))).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))) });
   }));
 
   app.get("/api/training/visits/mine", ...signedInRoute(async (req, res) => {
@@ -345,10 +347,12 @@ function registerTrainingCenterRoutes({
         entry.date === details.date && ACTIVE_VISITS.has(entry.status);
     })) throw new HttpError(409, "You already have an active assessment request for this dog and day.");
 
+    const ownerName = await bookingOwnerName(db, uid, req.authUser.name);
     const ref = visits.doc(randomUUID());
     const record = {
       centerId, centerName: center.data().name, ownerUid: uid,
-      petId: details.petId, petName: pet.data().name, petBreed: pet.data().breed || "",
+      petId: details.petId, petName: pet.data().name, ownerName,
+      ...petBookingSnapshot(pet.data(), details),
       date: details.date, time: details.time, note: details.note, status: "requested",
       decisionNote: "", createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     };

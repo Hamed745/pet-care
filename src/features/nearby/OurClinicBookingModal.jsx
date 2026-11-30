@@ -1,3 +1,4 @@
+import PetBookingFields, { petBookingDefaults } from "../../components/PetBookingFields.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Clock3, MapPin, ShieldCheck, Stethoscope, UserRound } from "lucide-react";
@@ -32,7 +33,7 @@ export default function OurClinicBookingModal({ place, onClose, onBooked }) {
   };
   const filteredPets = petCategory ? ownedPets.filter(p => petKind(p) === petCategory) : [];
   const availableServices = (clinic?.services || []).filter(s => s.available !== false);
-  const update = field => event => setForm(old => ({...old,[field]:event.target.value}));
+  const update = field => event => { const value = event.target.value; setForm(old => ({...old,[field]:value, ...(field === "petId" ? petBookingDefaults(ownedPets.find(pet => String(pet.id) === value)) : {})})); };
   useEffect(() => {
     if (!clinic?.id) { setDoctors([]);return; }
     let active=true;
@@ -118,7 +119,7 @@ export default function OurClinicBookingModal({ place, onClose, onBooked }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs font-bold">{tr("Pet type","Тип питомца")}
             <select className={inputClass} disabled={busy} value={petCategory}
-              onChange={event => {setPetCategory(event.target.value);setForm(old => ({...old,petId:""}));}}>
+              onChange={event => {setPetCategory(event.target.value);setForm(old => ({...old,petId:"", ...petBookingDefaults(null)}));}}>
               <option value="">{tr("Choose type","Выберите тип")}</option>
               <option value="dog">{tr("Dogs","Собаки")}</option>
               <option value="cat">{tr("Cats","Кошки")}</option>
@@ -134,6 +135,7 @@ export default function OurClinicBookingModal({ place, onClose, onBooked }) {
               {tr("No registered pets of this type. Add a pet to your profile first.", "Нет зарегистрированных питомцев этого типа. Сначала добавьте питомца в профиль.")}
             </span>}
           </label>
+          <PetBookingFields pet={ownedPets.find(pet => String(pet.id) === form.petId)} value={form} onChange={patch => setForm(old => ({...old, ...patch}))} disabled={busy}/>
           <label className="text-xs font-bold">{tr("Service","Услуга")}
             <select className={inputClass} required disabled={busy} value={form.serviceId} onChange={update("serviceId")}>
               <option value="">{tr("Choose service","Выберите услугу")}</option>

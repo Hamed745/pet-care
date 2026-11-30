@@ -11,24 +11,21 @@ import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { trainingCenterApi } from "../services/trainingCenterApi.js";
 import { trainingCopy, trainingStatus } from "../features/training/trainingCopy.js";
 import { btn, btn2, card, input } from "../ui.js";
+import BookingConversation from "../components/BookingConversation.jsx";
+import ProviderBookingCard from "../components/ProviderBookingCard.jsx";
 
 function CenterVisitCard({ visit, copy, onDecision, busy }) {
   const [note, setNote] = useState("");
   const actions = visit.status === "requested" ? [["confirmed", copy.confirm], ["declined", copy.decline]]
     : visit.status === "confirmed" ? [["completed", copy.complete], ["not_accepted", copy.notAccepted]] : [];
-  return <article className={`${card} p-5`}>
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h3 className="text-base font-extrabold">{visit.petName} <span className="text-sm font-normal text-ink-500">{visit.petBreed}</span></h3>
-        <p className="mt-1 text-xs text-ink-500">{visit.date} · {visit.time}</p></div>
-      <span className="rounded-full bg-primary-50 px-3 py-1 text-xs font-bold text-primary-800">{trainingStatus(copy, visit.status)}</span>
-    </div>
-    {visit.note && <p className="mt-3 rounded-xl bg-stone-50 p-3 text-sm leading-6 text-ink-600">{visit.note}</p>}
-    {visit.decisionNote && <p className="mt-3 rounded-xl bg-primary-50 p-3 text-xs text-ink-700">{copy.reviewNote}: {visit.decisionNote}</p>}
+  return <ProviderBookingCard booking={visit} kind="training" statusLabel={trainingStatus(copy, visit.status)}>
+    <BookingConversation kind="training" bookingId={visit.id} status={visit.status}
+      provider initialExpanded ownerName={visit.ownerName} legacyNote={visit.decisionNote || ""} lastConversationRole={visit.lastConversationRole}/>
     {actions.length > 0 && <div className="mt-4 border-t border-stone-100 pt-4">
       <label className="block text-xs font-bold">{copy.decisionNote}<textarea rows={2} maxLength={350} className={`${input} mt-2`} value={note} onChange={(event) => setNote(event.target.value)}/></label>
       <div className="mt-3 flex flex-wrap gap-2">{actions.map(([status, label]) => <button key={status} disabled={busy === visit.id} type="button" className={status === "confirmed" || status === "completed" ? btn : btn2} onClick={() => onDecision(visit.id, status, note)}>{status === "confirmed" || status === "completed" ? <Check size={15}/> : <X size={15}/>} {label}</button>)}</div>
     </div>}
-  </article>;
+  </ProviderBookingCard>;
 }
 
 export function TrainingCenterPortal() {
