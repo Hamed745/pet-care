@@ -87,7 +87,7 @@ test("message text is plain, bounded and rejects malformed input", () => {
   assert.equal(validateMessageBody("  How old is the dog?  "), "How old is the dog?");
   assert.equal(validateMessageBody("line1\r\nline2"), "line1\nline2");
   assert.throws(() => validateMessageBody(""), /Write a message/);
-  assert.throws(() => validateMessageBody(" ".repeat(12)), /1000 characters/);
+  assert.throws(() => validateMessageBody(" ".repeat(12)), /Write a message/);
   assert.throws(() => validateMessageBody("x".repeat(1001)), /1000 characters/);
   assert.throws(() => validateMessageBody("abc\u0000def"), /1000 characters/);
   assert.throws(() => validateMessageBody({ text: "spoofed" }), /Write a message/);
