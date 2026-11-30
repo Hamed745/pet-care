@@ -35,6 +35,12 @@ export default {
     member: "PetCare member"
   },
 
+  training: {
+    nav: "Dog Training",
+    subtitle: "Meet approved training centers and request an assessment visit.",
+    dashboard: "Training Center",
+  },
+
   // Footer
   footer: {
     tagline: "Thoughtful care, trusted services, and a happier everyday for the pets we love.",

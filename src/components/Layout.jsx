@@ -409,6 +409,7 @@ function Navbar() {
                     {title}
                   </Link>
                 ))}
+                <Link onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 font-semibold hover:bg-stone-50" to="/training/center">{t("training.dashboard", "Training Center")}</Link>
                 <Link onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 font-semibold hover:bg-stone-50" to="/store">
                   {t("nav.store", "Store")}
                 </Link>
