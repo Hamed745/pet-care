@@ -11,8 +11,8 @@ const DOCUMENT_MIME_TYPES = new Map([
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const PNG_END = Buffer.from([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
 
-function assertKey(uid, kind) {
-  if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !DOCUMENT_TYPES.has(kind)) {
+function assertKey(uid, kind, acceptedKinds = DOCUMENT_TYPES) {
+  if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || !acceptedKinds.has(kind)) {
     throw new Error("Invalid clinic document reference.");
   }
 }
@@ -47,6 +47,10 @@ function createClinicDocumentStorage({
   supabaseClient = null,
   bucketName = "",
   objectPrefix = "clinic-verification",
+  collectionName = "clinicBranches",
+  documentKinds = DOCUMENT_TYPES,
+  orphanCollection = "clinicDocumentOrphans",
+  orphanOwnerField = "clinicUid",
   emulatorMode = false,
   testOnlySyntheticUploads = false,
   productionUploadsEnabled = false,
@@ -57,8 +61,13 @@ function createClinicDocumentStorage({
   environment = process.env.NODE_ENV,
   FieldValue,
 }) {
-  if (!/^[A-Za-z0-9-]+(?:\/[A-Za-z0-9-]+)*$/.test(objectPrefix)) {
-    throw new Error("Invalid clinic document storage prefix.");
+  if (!/^[A-Za-z0-9-]+(?:\/[A-Za-z0-9-]+)*$/.test(objectPrefix) ||
+      !/^[A-Za-z][A-Za-z0-9]{0,80}$/.test(collectionName) ||
+      !/^[A-Za-z][A-Za-z0-9]{0,80}$/.test(orphanCollection) ||
+      !/^[A-Za-z][A-Za-z0-9]{0,80}$/.test(orphanOwnerField) ||
+      !(documentKinds instanceof Set) || !documentKinds.size ||
+      [...documentKinds].some((kind) => !/^[a-z_]{3,40}$/.test(kind))) {
+    throw new Error("Invalid private document storage configuration.");
   }
   const mode = emulatorMode ? "emulator" : supabaseClient && bucketName ? "supabase" : "disabled";
   const syntheticTestMode = testOnlySyntheticUploads === true && environment === "test";
@@ -68,8 +77,8 @@ function createClinicDocumentStorage({
   let privateBucketCheck;
 
   function documentRef(uid, kind) {
-    assertKey(uid, kind);
-    return db.collection("clinicBranches").doc(uid).collection("verificationDocuments").doc(kind);
+    assertKey(uid, kind, documentKinds);
+    return db.collection(collectionName).doc(uid).collection("verificationDocuments").doc(kind);
   }
 
   function validObjectPath(uid, kind, path, allowQuarantine = false) {
@@ -111,7 +120,7 @@ function createClinicDocumentStorage({
   }
 
   async function getRecord(uid, kind) {
-    assertKey(uid, kind);
+    assertKey(uid, kind, documentKinds);
     const snapshot = await documentRef(uid, kind).get();
     return snapshot.exists ? snapshot.data() || {} : null;
   }
@@ -144,8 +153,8 @@ function createClinicDocumentStorage({
       if (error) throw new Error("remove failed");
     } catch {
       try {
-        await db.collection("clinicDocumentOrphans").add({
-          clinicUid: uid,
+        await db.collection(orphanCollection).add({
+          [orphanOwnerField]: uid,
           documentType: kind,
           metadata,
           reason,
@@ -173,7 +182,7 @@ function createClinicDocumentStorage({
   }
 
   async function store(uid, kind, { bytes, mimeType }) {
-    assertKey(uid, kind);
+    assertKey(uid, kind, documentKinds);
     const file = validateDocumentBytes(bytes, mimeType);
     if (!(await verify())) throw new Error("Private clinic document uploads are not enabled.");
 
@@ -281,7 +290,7 @@ function createClinicDocumentStorage({
   }
 
   async function remove(uid, kind, metadata) {
-    assertKey(uid, kind);
+    assertKey(uid, kind, documentKinds);
     if (metadata?.provider === "firestore-emulator" && emulatorMode &&
         validObjectPath(uid, kind, metadata.path)) {
       emulatorDocuments.delete(metadata.path);
