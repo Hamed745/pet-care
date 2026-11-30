@@ -102,7 +102,7 @@ export function TrainingCenterPortal() {
   </main>;
 }
 
-export function TrainingCenterAdmin() {
+export function TrainingCenterAdmin({ embedded = false }) {
   const { language } = useLanguage();
   const copy = trainingCopy(language);
   const [centers, setCenters] = useState([]);
@@ -111,6 +111,44 @@ export function TrainingCenterAdmin() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [reasons, setReasons] = useState({});
+  const [docPanels, setDocPanels] = useState({});
+  const [documents, setDocuments] = useState({});
+  const [viewedDocs, setViewedDocs] = useState({});
+  const [docBusy, setDocBusy] = useState("");
+  const verificationKinds = [["business_registration", copy.businessDoc], ["trainer_qualification", copy.qualificationDoc]];
+
+  const loadDocuments = async (id) => {
+    setDocBusy(id); setError("");
+    try {
+      const result = await trainingCenterApi.adminDocuments(id);
+      setDocuments((current) => ({ ...current, [id]: result.documents || [] }));
+      setDocPanels((current) => ({ ...current, [id]: true }));
+    } catch (err) { setError(err.message); }
+    finally { setDocBusy(""); }
+  };
+  const downloadDocument = async (id, kind) => {
+    setDocBusy(`${id}:${kind}`); setError("");
+    try {
+      const blob = await trainingCenterApi.adminDownloadDocument(id, kind);
+      if (!["application/pdf", "image/jpeg", "image/png"].includes(blob.type)) throw new Error(copy.uploadError);
+      const extension = blob.type === "application/pdf" ? "pdf" : blob.type === "image/jpeg" ? "jpg" : "png";
+      const url = URL.createObjectURL(blob);
+      try {
+        const a = document.createElement("a");
+        a.href = url; a.download = `training-${kind}.${extension}`;
+        document.body.appendChild(a); a.click(); a.remove();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 2000); }
+      const stamp = documents[id]?.find((item) => item.kind === kind)?.metadata?.updatedAt;
+      if (stamp) setViewedDocs((current) => ({
+        ...current, [id]: { ...current[id], [kind]: stamp },
+      }));
+    } catch (err) { setError(err.message); }
+    finally { setDocBusy(""); }
+  };
+  const documentsReviewed = (id) => verificationKinds.every(([kind]) => {
+    const stamp = documents[id]?.find((item) => item.kind === kind)?.metadata?.updatedAt;
+    return Boolean(stamp && viewedDocs[id]?.[kind] === stamp);
+  });
   const refresh = useCallback(async () => {
     setPending(true); setError("");
     try {
@@ -123,6 +161,7 @@ export function TrainingCenterAdmin() {
 
   const decision = async (id, status) => {
     const reason = (reasons[id] || "").trim();
+    if (status === "approved" && !documentsReviewed(id)) { setError(copy.documentsViewed); return; }
     if (status !== "approved" && !reason) { setError(copy.reason); return; }
     setBusy(id); setError(""); setNotice("");
     try {
@@ -135,7 +174,7 @@ export function TrainingCenterAdmin() {
 
   const ranked = [...centers].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
   return <main className="mx-auto max-w-5xl space-y-5 pb-12">
-    <Link to="/admin" className="inline-flex items-center gap-2 text-sm font-semibold text-primary-700"><ArrowLeft size={16}/>{copy.backAdmin}</Link>
+    {!embedded && <Link to="/admin" className="inline-flex items-center gap-2 text-sm font-semibold text-primary-700"><ArrowLeft size={16}/>{copy.backAdmin}</Link>}
     <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-extrabold uppercase tracking-widest text-primary-700">{copy.eyebrow}</p><h1 className="mt-2 text-3xl font-extrabold">{copy.adminTitle}</h1><p className="mt-2 text-sm text-ink-500">{copy.adminSub}</p></div><button type="button" className={btn2} onClick={refresh}><RefreshCw size={16}/>{copy.refresh}</button></div>
     {notice && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -146,9 +185,35 @@ export function TrainingCenterAdmin() {
           <span className="rounded-full bg-primary-50 px-3 py-1 text-xs font-bold text-primary-700">{trainingStatus(copy, center.status)}</span>
         </div>
         {center.description && <p className="mt-3 text-sm leading-6 text-ink-600">{center.description}</p>}
+        <div className="mt-4 space-y-2 text-sm text-ink-600">
+          <p><strong>{copy.managerName}:</strong> {center.managerName || "—"}</p>
+          {center.experienceSummary && <p><strong>{copy.experienceSummary}:</strong> {center.experienceSummary}</p>}
+        </div>
+        {center.status === "pending" && <section className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
+          <button type="button" disabled={docBusy === center.id}
+            onClick={() => loadDocuments(center.id)}
+            className={btn2}><ShieldCheck size={16}/>{copy.reviewDocuments}</button>
+          {docPanels[center.id] && <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {verificationKinds.map(([kind, label]) => {
+              const metadata = documents[center.id]?.find((item) => item.kind === kind)?.metadata;
+              const reviewed = Boolean(metadata?.updatedAt && viewedDocs[center.id]?.[kind] === metadata.updatedAt);
+              return <div key={kind} className="rounded-lg border border-stone-200 bg-white p-3">
+                <p className="text-xs font-bold">{label}</p>
+                <p className="mt-1 text-xs text-ink-500">{metadata ? `${Math.ceil(metadata.size / 1024)} KB · ${metadata.scanStatus}` : copy.missingDocument}</p>
+                {metadata && <button type="button" disabled={Boolean(docBusy)}
+                  className="mt-2 text-xs font-bold text-primary-700 underline underline-offset-4"
+                  onClick={() => downloadDocument(center.id, kind)}>
+                    {copy.openDocument}{reviewed ? " ✓" : ""}
+                  </button>}
+              </div>;
+            })}
+          </div>}
+          <p className="mt-3 text-xs text-ink-600">{copy.documentsViewed}</p>
+        </section>}
         <label className="mt-4 block text-sm font-bold">{copy.reason}<textarea rows={2} maxLength={350} className={`${input} mt-2`} value={reasons[center.id] || ""} onChange={(event) => setReasons((current) => ({ ...current, [center.id]: event.target.value }))}/></label>
         <div className="mt-3 flex flex-wrap gap-2">
-          {center.status === "pending" && <button disabled={busy === center.id} onClick={() => decision(center.id, "approved")} className={btn}><Check size={16}/>{copy.approve}</button>}
+          {center.status === "pending" && <button disabled={busy === center.id || !documentsReviewed(center.id)} onClick={() => decision(center.id, "approved")} className={btn}><Check size={16}/>{copy.approve}</button>}
+          {center.status === "pending" && <button disabled={busy === center.id} onClick={() => decision(center.id, "changes_requested")} className={btn2}>{copy.requestChanges}</button>}
           {center.status !== "rejected" && <button disabled={busy === center.id} onClick={() => decision(center.id, "rejected")} className={btn2}><X size={16}/>{copy.reject}</button>}
           {center.status === "approved" && <button disabled={busy === center.id} onClick={() => decision(center.id, "suspended")} className={btn2}><ShieldCheck size={16}/>{copy.suspend}</button>}
         </div>
