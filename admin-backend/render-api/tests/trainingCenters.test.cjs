@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { centerProfile, visitRequest, validVisitDate, publicCenter, registerTrainingCenterRoutes } = require("../trainingCenters.cjs");
 
 const centerInput = {
-  name: "Learning Paws Center", city: "Krasnoyarsk", region: "Krasnoyarsk Krai",
+  name: "Learning Paws Center", managerName: "Anna Ivanova", city: "Krasnoyarsk", region: "Krasnoyarsk Krai",
   address: "Example Street 5", phone: "+7 999 123 45 67", description: "Personal assessments at our center",
   mapUrl: "https://2gis.ru/krasnoyarsk",
 };
@@ -98,16 +98,31 @@ function fixture() {
     }),
   };
   const FieldValue = { serverTimestamp: () => new Date().toISOString() };
+  const documentStorage = {
+    enabled: true, mode: "emulator", demoMode: false,
+    verify: async () => true,
+    store: async (_uid, _kind, file) => ({
+      provider: "test-fixture", mimeType: file.mimeType, size: file.size,
+      path: "synthetic-only", scanStatus: "synthetic_emulator_fixture",
+    }),
+    getMetadata: async (uid, kind) => {
+      const value = stored.get(`trainingCenters/${uid}/verificationDocuments/${kind}`);
+      return value ? { kind, mimeType: value.mimeType, size: value.size,
+        updatedAt: value.updatedAt, scanStatus: value.scanStatus } : null;
+    },
+    read: async () => ({ bytes: Buffer.from("%PDF-1.7\\n%%EOF"), mimeType: "application/pdf" }),
+    remove: async () => {},
+  };
   registerTrainingCenterRoutes({
     app, db, signedInRoute: (handler) => [handler], adminRoute: (handler) => [handler],
-    HttpError, FieldValue, audit: async () => {},
+    HttpError, FieldValue, documentStorage, audit: async () => {},
   });
-  async function call(method, path, { uid, email = "", body = {}, params = {} } = {}) {
+  async function call(method, path, { uid, email = "", body = {}, params = {}, file = null } = {}) {
     const handlers = routes.get(`${method} ${path}`);
     assert.ok(handlers, `${method} ${path} route missing`);
-    const req = { authUser: { uid, email }, body, params };
+    const req = { authUser: { uid, email }, body, params, file };
     const result = { code: 200, value: null };
-    const res = { set: () => res, status: (code) => { result.code = code; return res; }, json: (value) => { result.value = value; return res; } };
+    const res = { set: () => res, status: (code) => { result.code = code; return res; }, json: (value) => { result.value = value; return res; }, send: (value) => { result.value = value; return res; } };
     const next = (error) => { if (error) throw error; };
     await handlers.at(-1)(req, res, next);
     return result;
@@ -115,9 +130,21 @@ function fixture() {
   return { call, db, stored };
 }
 
+async function enrollCenter(call, uid = "manager") {
+  await call("PUT", "/api/training-centers/mine/draft", { uid, body: { center: centerInput } });
+  await call("POST", "/api/training-centers/mine/document-consent", {
+    uid, body: { accepted: true, version: "training-verification-demo-v1" },
+  });
+  const file = { buffer: Buffer.from("%PDF-1.7\\n%%EOF"), mimetype: "application/pdf" };
+  for (const kind of ["business_registration", "trainer_qualification"]) {
+    await call("POST", "/api/training-centers/mine/documents/:kind", { uid, params: { kind }, file });
+  }
+  return call("POST", "/api/training-centers/mine", { uid, body: { center: centerInput } });
+}
+
 test("unapproved centers are invisible, and admin approval unlocks the public directory", async () => {
   const { call } = fixture();
-  await call("POST", "/api/training-centers/mine", { uid: "manager", email: "manager@example.com", body: { center: centerInput } });
+  await enrollCenter(call, "manager");
   assert.equal((await call("GET", "/api/training-centers")).value.centers.length, 0);
   assert.equal((await call("GET", "/api/training-centers/mine", { uid: "manager" })).value.center.status, "pending");
   await call("POST", "/api/admin/training-centers/:id/decision", { uid: "admin", params: { id: "manager" }, body: { status: "approved" } });
@@ -130,7 +157,7 @@ test("unapproved centers are invisible, and admin approval unlocks the public di
 
 test("visit request is for the owner's own dog, pending until center confirms, cancellable only by owner", async () => {
   const { call, stored } = fixture();
-  await call("POST", "/api/training-centers/mine", { uid: "manager", body: { center: centerInput } });
+  await enrollCenter(call, "manager");
   await call("POST", "/api/admin/training-centers/:id/decision", { uid: "admin", params: { id: "manager" }, body: { status: "approved" } });
   stored.set("users/owner/pets/dog1", { name: "Rocky", type: "Dog", ownerUid: "owner" });
   stored.set("users/owner/pets/cat1", { name: "Mia", type: "Cat", ownerUid: "owner" });
@@ -148,4 +175,48 @@ test("visit request is for the owner's own dog, pending until center confirms, c
   const cancelled = (await call("POST", "/api/training/visits/:id/cancel", { uid: "owner", params: { id: created.id } })).value.visit;
   assert.equal(cancelled.status, "cancelled");
   await assert.rejects(call("POST", "/api/training-centers/mine/visits/:id/decision", { uid: "manager", params: { id: created.id }, body: { status: "completed" } }), /transition/);
+});
+
+test("centers cannot submit or be approved without both verification documents", async () => {
+  const { call, stored } = fixture();
+  await assert.rejects(call("POST", "/api/training-centers/mine", { uid: "manager", body: { center: centerInput } }), /documents/);
+  await call("PUT", "/api/training-centers/mine/draft", { uid: "manager", body: { center: centerInput } });
+  await call("POST", "/api/training-centers/mine/document-consent", {
+    uid: "manager", body: { accepted: true, version: "training-verification-demo-v1" },
+  });
+  const file = { buffer: Buffer.from("%PDF-1.7\\n%%EOF"), mimetype: "application/pdf" };
+  await call("POST", "/api/training-centers/mine/documents/:kind", { uid: "manager", params: { kind: "business_registration" }, file });
+  await assert.rejects(call("POST", "/api/training-centers/mine", { uid: "manager", body: { center: centerInput } }), /Both private verification documents/);
+  stored.set("trainingCenters/manager", { ...stored.get("trainingCenters/manager"), status: "pending" });
+  await assert.rejects(call("POST", "/api/admin/training-centers/:id/decision", {
+    uid: "admin", params: { id: "manager" }, body: { status: "approved" },
+  }), /documents/);
+  assert.equal((await call("GET", "/api/training-centers")).value.centers.length, 0);
+});
+
+test("provider role lookup returns only the caller's clinic and center without admin secrets", async () => {
+  const { call, stored } = fixture();
+  stored.set("clinicBranches/user-1", { ownerUid: "user-1", name: "Clinic One", status: "approved", managerEmail: "secret@example.com" });
+  stored.set("trainingCenters/user-1", { managerUid: "user-1", name: "Center One", status: "pending", reviewReason: "private" });
+  stored.set("trainingCenters/other", { managerUid: "other", name: "Other", status: "approved" });
+  const a = (await call("GET", "/api/me/provider-roles", { uid: "user-1" })).value;
+  assert.equal(a.clinic.name, "Clinic One");
+  assert.equal(a.center.status, "pending");
+  assert.equal(a.clinic.managerEmail, undefined);
+  assert.equal(a.center.reviewReason, undefined);
+  const b = (await call("GET", "/api/me/provider-roles", { uid: "stranger" })).value;
+  assert.equal(b.clinic, null);
+  assert.equal(b.center, null);
+});
+
+test("center verification documents require a saved draft and explicit consent", async () => {
+  const { call } = fixture();
+  const file = { buffer: Buffer.from("%PDF-1.7\\n%%EOF"), mimetype: "application/pdf" };
+  await assert.rejects(call("POST", "/api/training-centers/mine/documents/:kind", {
+    uid: "manager", params: { kind: "business_registration" }, file,
+  }), /Save a center draft/);
+  await call("PUT", "/api/training-centers/mine/draft", { uid: "manager", body: { center: centerInput } });
+  await assert.rejects(call("POST", "/api/training-centers/mine/documents/:kind", {
+    uid: "manager", params: { kind: "business_registration" }, file,
+  }), /privacy/);
 });
