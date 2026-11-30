@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, BellRing, BellOff, CheckCircle2, LoaderCircle, Volume2 } from "lucide-react";
 import { adminApi } from "./adminApi.js";
-import { isAdminPushSupported, registerAdminPush, sendAdminPushTest, unregisterAdminPush } from "./adminPush.js";
+import { getAdminPushHealth, isAdminPushSupported, registerAdminPush, repairAdminPush, sendAdminPushTest, unregisterAdminPush } from "./adminPush.js";
+import { formatAdminPushHealth } from "./adminPushHealth.js";
 
 export default function AdminPushSettings() {
   const [supported, setSupported] = useState(null);
@@ -10,6 +11,8 @@ export default function AdminPushSettings() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageIsError, setMessageIsError] = useState(false);
+  const [health, setHealth] = useState(null);
+  const refreshHealth = useCallback(() => getAdminPushHealth().then(setHealth).catch(() => {}), []);
 
   useEffect(() => {
     const handlePush = () => setMessage("A new PetCare notification has arrived.");
@@ -27,15 +30,37 @@ export default function AdminPushSettings() {
       setEnabled(true);
       setPermission(Notification.permission);
       setMessage("Push notifications are enabled on this device.");
+      await refreshHealth();
     } catch (error) {
       setEnabled(false);
       setPermission(Notification.permission);
       setMessageIsError(true);
       setMessage(error?.message || "Could not enable push notifications.");
+      await refreshHealth();
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [refreshHealth]);
+
+  const repair = useCallback(async () => {
+    setBusy(true);
+    setMessage("");
+    setMessageIsError(false);
+    try {
+      await repairAdminPush();
+      localStorage.setItem("petcare-admin-push-disabled", "false");
+      setEnabled(true);
+      setPermission(Notification.permission);
+      setMessage("Browser push subscription repaired and registered.");
+    } catch (error) {
+      setEnabled(false);
+      setMessageIsError(true);
+      setMessage(error?.message || "Push service is still unavailable. Try another Chrome profile or network.");
+    } finally {
+      await refreshHealth();
+      setBusy(false);
+    }
+  }, [refreshHealth]);
 
   const disable = useCallback(async () => {
     setBusy(true);
@@ -71,6 +96,7 @@ export default function AdminPushSettings() {
 
   useEffect(() => {
     let active = true;
+    refreshHealth();
     isAdminPushSupported().then((value) => {
       if (!active) return;
       setSupported(value);
@@ -79,14 +105,14 @@ export default function AdminPushSettings() {
           localStorage.setItem("petcare-admin-push-disabled", "false");
           if (active) setEnabled(true);
         }).catch((error) => {
-          if (active) {setMessageIsError(true);setMessage(error?.message || "Browser push registration failed.");}
+          if (active) {setMessageIsError(true);setMessage(error?.message || "Browser push registration failed.");refreshHealth();}
         });
       }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshHealth]);
 
   return (
     <section className="pa-card mb-5" aria-labelledby="pa-push-title">
@@ -118,7 +144,19 @@ export default function AdminPushSettings() {
         {messageIsError ? <AlertCircle size={15} className="mr-1 inline"/> : <CheckCircle2 size={15} className="mr-1 inline"/>}
         {message}
       </p>}
-      {messageIsError && <p className="mt-2 text-xs text-ink-600">If the browser push service is unavailable, the website cannot override its registration error. You can retry, check browser notification permissions and extensions, or try another browser profile. Existing in-dashboard notifications remain available.</p>}
+      {messageIsError && <div className="mt-3 space-y-3">
+        <p className="text-xs leading-5 text-ink-600">Permission can be granted while Chrome's remote push service is unavailable. Try repairing an old browser subscription; if it still fails, test in a clean Chrome/Edge profile or a different network. This cannot be fixed by changing PetCare backend permissions.</p>
+        <button type="button" className="pa-outline-button" disabled={busy} onClick={repair}>
+          {busy ? <LoaderCircle size={16} className="animate-spin"/> : <BellRing size={16}/>}
+          Repair browser subscription
+        </button>
+        <p role="status" className="rounded-lg bg-stone-50 p-3 text-xs leading-6 text-ink-600">
+          Browser diagnostics: {formatAdminPushHealth(health) || "Checking…"}
+        </p>
+      </div>}
+      {permission === "granted" && !enabled && <p className="mt-2 text-xs leading-5 text-ink-600">
+        While the admin dashboard stays open, PetCare will also show local desktop notifications for new orders found by polling. Background notifications when all admin tabs are closed still require working browser push service.
+      </p>}
       <p className="mt-2 text-xs text-ink-500">Permission: {permission}. Enable this separately on each browser or device.</p>
     </section>
   );
