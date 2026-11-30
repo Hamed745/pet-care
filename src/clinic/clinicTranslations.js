@@ -2,6 +2,7 @@
 // Keep this map separate from stored data so switching language never mutates records.
 export const CLINIC_RU = Object.freeze({
   "unknown": "неизвестно",
+  "Pet Owner": "Владелец питомца",
   "approved": "одобрено",
   "pending": "ожидает",
   "confirmed": "подтверждено",
