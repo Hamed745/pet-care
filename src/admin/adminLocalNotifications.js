@@ -24,7 +24,7 @@ export async function showAdminLocalOrderNotification(orderNotice) {
   const title = "New PetCare order";
   const body = `Order #${id} needs attention.`;
   const options = {
-    body, icon: "/favicon.ico", tag: `petcare-local-order-${id}`,
+    body, icon: "/favicon.ico", tag: `petcare-new-order-${id}`,
     data: { url: "/admin?section=notifications" },
   };
   try {
