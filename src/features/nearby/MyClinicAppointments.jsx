@@ -1,3 +1,4 @@
+import BookingHistoryTabs, { filterBookingHistory, isCurrentBooking } from "../../components/BookingHistoryTabs.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, RefreshCw, X } from "lucide-react";
@@ -29,6 +30,7 @@ export default function MyClinicAppointments({ ownerUid }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [savingId, setSavingId] = useState("");
+  const [history, setHistory] = useState(false);
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -78,6 +80,7 @@ export default function MyClinicAppointments({ ownerUid }) {
     }
   };
 
+  const visibleAppointments = filterBookingHistory(appointments, history);
   if (!ownerUid) return null;
 
   return <section className="mb-7 rounded-2xl border border-stone-200 bg-white p-4 sm:p-6" aria-label="PetCare clinic appointments">
@@ -100,18 +103,19 @@ export default function MyClinicAppointments({ ownerUid }) {
         {tr("Refresh status", "Обновить статус")}
       </button>
     </div>
+    <BookingHistoryTabs items={appointments} history={history} onChange={setHistory}/>
     {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {loading && <p role="status" className="mt-4 text-sm text-ink-500">
       {tr("Loading clinic appointments…", "Загрузка записей в клиники…")}
     </p>}
-    {!loading && !error && appointments.length === 0 && <div className="mt-4 rounded-xl bg-stone-50 p-4 text-sm text-ink-600">
-      {tr("No clinic appointment requests yet.", "Заявок на приём в клинику пока нет.")}
+    {!loading && !error && visibleAppointments.length === 0 && <div className="mt-4 rounded-xl bg-stone-50 p-4 text-sm text-ink-600">
+      {history ? tr("No past clinic appointments.", "Нет прошлых записей.") : tr("No current clinic appointment requests.", "Нет текущих заявок.")}
       {" "}<Link className="font-bold text-primary-700 underline" to="/nearby/our/veterinary">
         {tr("Find an approved clinic", "Найти одобренную клинику")}
       </Link>
     </div>}
     <div className="mt-4 space-y-3" aria-live="polite">
-      {appointments.map((appointment) => <article key={appointment.id}
+      {visibleAppointments.map((appointment) => <article key={appointment.id}
         className="rounded-xl border border-stone-200 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>

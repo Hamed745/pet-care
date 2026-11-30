@@ -21,7 +21,12 @@ async function conversationRequest(kind, id, { method = "GET", text, readSequenc
     throw new Error("Unable to reach the booking conversation service.");
   }
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "Unable to load booking conversation.");
+  if (!response.ok) {
+    if (response.status === 404 && result.error === "Endpoint not found.") {
+      throw new Error("Booking messaging is unavailable on this server version. Please try again after the API is updated.");
+    }
+    throw new Error(result.error || "Unable to load booking conversation.");
+  }
   return result;
 }
 

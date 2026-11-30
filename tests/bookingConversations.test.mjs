@@ -41,8 +41,8 @@ test("booking conversation is accessible for owners and approved providers in ea
 
 test("reply UI handles statuses and prevents sending for closed appointments", () => {
   const ui = source("src/components/BookingConversation.jsx");
-  assert.match(ui, /clinic: \["pending", "confirmed"\]/);
-  assert.match(ui, /training: \["requested", "confirmed"\]/);
+  assert.match(ui, /clinic: \["pending"\]/);
+  assert.match(ui, /training: \["requested"\]/);
   assert.match(ui, /bookingConversationApi\.send/);
   assert.match(ui, /legacyNote/);
   assert.match(ui, /!serverOpen/);
@@ -74,4 +74,20 @@ test("provider booking cards hide full booking details inside an accessible moda
     assert.match(code, /initialExpanded/);
   }
   for (const file of ["src/pages/Training.jsx", "src/pages/ClinicDirectory.jsx", "src/features/nearby/OurClinicBookingModal.jsx"]) assert.match(source(file), /<PetBookingFields/);
+});
+
+
+test("current and historical booking lists are separate; confirmation hides messages entirely", () => {
+  const history = source("src/components/BookingHistoryTabs.jsx");
+  assert.match(history, /"pending", "requested", "confirmed"/);
+  assert.match(history, /isCurrentBooking\(item.status\) !== history/);
+  assert.match(history, /aria-pressed=\{history\}/);
+  const ui = source("src/components/BookingConversation.jsx");
+  assert.match(ui, /if \(!isNegotiatingBooking\(props.kind, props.status\)\) return null/);
+  assert.match(ui, /const \[open, setOpen\] = useState\(false\)/);
+  for (const file of ["src/pages/Training.jsx", "src/pages/TrainingCenterPortal.jsx", "src/features/nearby/MyClinicAppointments.jsx", "src/pages/ClinicWorkspace.jsx", "src/pages/ClinicPortal.jsx", "src/pages/ClinicDirectory.jsx"]) {
+    const code = source(file);
+    assert.match(code, /<BookingHistoryTabs/);
+    assert.match(code, /filterBookingHistory\(/);
+  }
 });

@@ -1,3 +1,4 @@
+import { isNegotiatingBooking } from "./BookingHistoryTabs.jsx";
 import { createContext, useState } from "react";
 import { CalendarDays, ChevronRight, UserRound } from "lucide-react";
 import { Modal } from "./ui.jsx";
@@ -10,7 +11,7 @@ export default function ProviderBookingCard({ booking, kind, statusLabel, childr
   const [open, setOpen] = useState(false);
   const [locallyRead, setLocallyRead] = useState(0);
   const lastOwnerSequence = Number(booking.lastOwnerMessageSequence || (booking.lastConversationRole === "owner" ? booking.conversationMessageCount : 0) || 0);
-  const unread = lastOwnerSequence > Math.max(locallyRead, Number(booking.providerReadSequence || 0));
+  const unread = isNegotiatingBooking(kind, booking.status) && lastOwnerSequence > Math.max(locallyRead, Number(booking.providerReadSequence || 0));
   const { language } = useLanguage();
   const tr = (en, ru) => language === "ru" ? ru : en;
   const missing = tr("Not recorded", "Не указано");

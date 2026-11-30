@@ -1,3 +1,4 @@
+import BookingHistoryTabs, { filterBookingHistory, isCurrentBooking } from "../components/BookingHistoryTabs.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -260,6 +261,8 @@ export function MyTrainingVisits() {
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [history, setHistory] = useState(false);
+  const visibleVisits = filterBookingHistory(visits, history);
 
   useEffect(() => {
     if (!user?.uid) { setVisits([]); setPending(false); return; }
@@ -298,9 +301,10 @@ export function MyTrainingVisits() {
     {preview && <div className="mt-5"><PreviewNotice copy={copy}/></div>}
     {location.state?.success && <p role="status" className="mt-5 rounded-xl border border-green-200 bg-green-50 p-4 text-sm font-semibold text-green-800">{location.state.success}</p>}
     {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+    {user && <BookingHistoryTabs items={visits} history={history} onChange={setHistory}/>}
     {!user ? <div className={`${card} mt-5 text-center`}><p>{copy.signingIn}</p><Link className={`${btn} mt-4`} to="/login" state={{ from: "/training/visits" }}>{copy.login}</Link></div>
-      : pending ? <Loading copy={copy}/> : visits.length === 0 ? <div className={`${card} mt-5 p-10 text-center`}><CalendarDays size={28} className="mx-auto text-primary-700"/><h2 className="mt-4 text-lg font-extrabold">{copy.noVisits}</h2><Link className={`${btn} mt-5`} to={`/training${previewPath(preview)}`}>{copy.browse}<ArrowRight size={16}/></Link></div>
-        : <div className="mt-6 grid gap-4">{visits.map((visit) => <article key={visit.id} className={`${card} p-5 sm:p-6`}>
+      : pending ? <Loading copy={copy}/> : visibleVisits.length === 0 ? <div className={`${card} mt-5 p-10 text-center`}><CalendarDays size={28} className="mx-auto text-primary-700"/><h2 className="mt-4 text-lg font-extrabold">{history ? (language === "ru" ? "Нет прошлых записей" : "No past visits") : copy.noVisits}</h2><Link className={`${btn} mt-5`} to={`/training${previewPath(preview)}`}>{copy.browse}<ArrowRight size={16}/></Link></div>
+        : <div className="mt-6 grid gap-4">{visibleVisits.map((visit) => <article key={visit.id} className={`${card} p-5 sm:p-6`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><h2 className="text-lg font-extrabold">{visit.centerName}</h2><p className="mt-1 text-sm text-ink-500"><Dog size={15} className="mr-1 inline"/>{visit.petName}</p></div>
             <StateLabel status={visit.status} copy={copy}/>

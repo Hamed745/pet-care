@@ -1,3 +1,4 @@
+import { isNegotiatingBooking } from "./BookingHistoryTabs.jsx";
 import { ProviderBookingReadContext } from "./ProviderBookingCard.jsx";
 import { useCallback, useEffect, useState, useContext } from "react";
 import { MessageCircle, RefreshCw, Send } from "lucide-react";
@@ -5,8 +6,8 @@ import { bookingConversationApi } from "../services/bookingConversationApi.js";
 import { useLanguage } from "../i18n/LanguageContext.jsx";
 
 const ALLOWED_STATES = {
-  clinic: ["pending", "confirmed"],
-  training: ["requested", "confirmed"],
+  clinic: ["pending"],
+  training: ["requested"],
 };
 
 const textByLanguage = {
@@ -36,7 +37,13 @@ const textByLanguage = {
   },
 };
 
-export default function BookingConversation({
+// Do not mount conversation effects or controls once a booking is confirmed or closed.
+export default function BookingConversation(props) {
+  if (!isNegotiatingBooking(props.kind, props.status)) return null;
+  return <NegotiatingConversation key={props.kind + ":" + props.bookingId} {...props}/>;
+}
+
+function NegotiatingConversation({
   kind, bookingId, status, preview = false, provider = false,
   legacyNote = "", lastConversationRole = null, initialExpanded = false, ownerName = "",
 }) {
@@ -45,7 +52,7 @@ export default function BookingConversation({
   const [expanded, setExpanded] = useState(initialExpanded);
   const onRead = useContext(ProviderBookingReadContext);
   const [messages, setMessages] = useState([]);
-  const [open, setOpen] = useState(ALLOWED_STATES[kind]?.includes(status) || false);
+  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -62,6 +69,7 @@ export default function BookingConversation({
       setMessages(Array.isArray(result.messages) ? result.messages : []);
       setOpen(result.open === true);
     } catch (cause) {
+      setOpen(false);
       setError(cause.message || "Unable to load messages.");
     } finally {
       setLoading(false);
@@ -78,7 +86,7 @@ export default function BookingConversation({
       setMessages(Array.isArray(result.messages) ? result.messages : []);
       setOpen(result.open === true);
     }).catch((cause) => {
-      if (active) setError(cause.message || "Unable to load messages.");
+      if (active) { setOpen(false); setError(cause.message || "Unable to load messages."); }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [expanded, kind, bookingId, preview]);
@@ -136,7 +144,7 @@ export default function BookingConversation({
           <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-800">{legacyNote}</p>
         </div>}
         <div className="mt-3 max-h-80 space-y-2 overflow-y-auto" aria-live="polite">
-          {messages.length === 0 && !legacyNote && !loading && <p className="text-xs leading-6 text-ink-500">{copy.empty}</p>}
+          {messages.length === 0 && !legacyNote && !loading && !error && serverOpen && <p className="text-xs leading-6 text-ink-500">{copy.empty}</p>}
           {messages.map((message) => {
             const mine = provider ? message.role === "provider" : message.role === "owner";
             return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
@@ -150,7 +158,7 @@ export default function BookingConversation({
             </div>;
           })}
         </div>
-        {serverOpen ? <form onSubmit={send} className="mt-4 space-y-2">
+        {serverOpen && !error ? <form onSubmit={send} className="mt-4 space-y-2">
           <label htmlFor={`reply-${kind}-${bookingId}`} className="block text-xs font-bold text-ink-800">{copy.reply}</label>
           <textarea id={`reply-${kind}-${bookingId}`} rows={3} maxLength={1000} required
             className="w-full rounded-xl border border-stone-200 bg-white p-3 text-sm outline-none focus:border-primary-600"
@@ -161,7 +169,7 @@ export default function BookingConversation({
             <Send size={15}/>{sending ? copy.sending : copy.submit}
           </button>
           <p className="text-xs leading-5 text-ink-500">{copy.rules}</p>
-        </form> : <p className="mt-3 rounded-lg bg-stone-100 p-3 text-xs text-ink-600">{copy.readOnly}</p>}
+        </form> : !error && !loading && <p className="mt-3 rounded-lg bg-stone-100 p-3 text-xs text-ink-600">{copy.readOnly}</p>}
       </>}
     </div>}
   </section>;

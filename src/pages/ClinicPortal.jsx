@@ -1,3 +1,4 @@
+import BookingHistoryTabs, { filterBookingHistory, isCurrentBooking } from "../components/BookingHistoryTabs.jsx";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Building2, CalendarCheck2, CheckCircle2, ClipboardCheck, Clock3, FileCheck2, RefreshCw, ShieldCheck, Stethoscope } from "lucide-react";
@@ -249,6 +250,8 @@ function ClinicAppointments() {
   const { language } = useLanguage();
   const tr = english => clinicText(language, english);
   const [items, setItems] = useState([]);
+  const [history, setHistory] = useState(false);
+  const visibleItems = filterBookingHistory(items, history);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -274,8 +277,9 @@ function ClinicAppointments() {
       <div className="rounded-xl bg-primary-50 p-3"><strong>{confirmedCount}</strong><p className="text-xs text-ink-600">{tr("Confirmed bookings")}</p></div>
       <div className="rounded-xl bg-green-50 p-3"><strong>{completedCount}</strong><p className="text-xs text-ink-600">{tr("Completed appointments")}</p></div>
     </div>
-    {!loading && !items.length && <p className="text-sm text-ink-500">{tr("No appointments yet. Approved clinics with services will appear in Our Clinics.")}</p>}
-    {items.map((item) => <ProviderBookingCard key={item.id} booking={item} kind="clinic" statusLabel={tr(item.status)}>
+    <BookingHistoryTabs items={items} history={history} onChange={setHistory}/>
+    {!loading && !visibleItems.length && <p className="text-sm text-ink-500">{tr("No appointments yet. Approved clinics with services will appear in Our Clinics.")}</p>}
+    {visibleItems.map((item) => <ProviderBookingCard key={item.id} booking={item} kind="clinic" statusLabel={tr(item.status)}>
       <BookingConversation kind="clinic" bookingId={item.id} status={item.status} provider initialExpanded ownerName={item.ownerName}
         legacyNote={item.statusReason || ""} lastConversationRole={item.lastConversationRole}/><div className="mt-4 flex flex-wrap items-end gap-2">{item.status === "pending" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"confirmed")}>{tr("Accept")}</Button><div className="w-full sm:w-56"><Textarea label={tr("Rejection reason")} rows={1} maxLength={300} value={rejectionReasons[item.id] || ""} onChange={(event) => setRejectionReasons((current) => ({ ...current, [item.id]: event.target.value }))}/></div><Button size="sm" variant="danger" disabled={busy === item.id || (rejectionReasons[item.id] || "").trim().length < 5} onClick={() => update(item.id,"rejected",rejectionReasons[item.id])}>{tr("Reject")}</Button></>}{item.status === "confirmed" && <><Button size="sm" disabled={busy === item.id} onClick={() => update(item.id,"completed")}>{tr("Complete")}</Button><Button size="sm" variant="secondary" disabled={busy === item.id} onClick={() => update(item.id,"cancelled")}>{tr("Cancel")}</Button></>}</div></ProviderBookingCard>)}
   </Card>;
