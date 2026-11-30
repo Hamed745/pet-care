@@ -16,15 +16,10 @@ export function nextUnreadOrderNotifications(previousIds, incoming, alreadyPushe
   return { seen, newOrders };
 }
 
-export async function showAdminLocalOrderNotification(orderNotice) {
+async function showLocalNotification(title, body, tag) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
-  const order = orderNotice?.order || {};
-  const id = String(orderNotice?.id || "");
-  if (!id) return false;
-  const title = "New PetCare order";
-  const body = `Order #${id} needs attention.`;
   const options = {
-    body, icon: "/favicon.ico", tag: `petcare-new-order-${id}`,
+    body, icon: "/favicon.ico", tag,
     data: { url: "/admin?section=notifications" },
   };
   try {
@@ -43,4 +38,14 @@ export async function showAdminLocalOrderNotification(orderNotice) {
     };
     return true;
   } catch { return false; }
+}
+
+export async function showAdminLocalOrderNotification(orderNotice) {
+  if (!orderNotice?.id) return false;
+  const id = String(orderNotice.id);
+  return showLocalNotification("New PetCare order", `Order #${id} needs attention.`, `petcare-new-order-${id}`);
+}
+
+export function showAdminLocalTestNotification() {
+  return showLocalNotification("PetCare notification test", "Local desktop alerts work while this admin dashboard is open.", "petcare-local-test");
 }
