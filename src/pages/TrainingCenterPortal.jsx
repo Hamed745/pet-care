@@ -11,6 +11,7 @@ import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { trainingCenterApi } from "../services/trainingCenterApi.js";
 import { trainingCopy, trainingStatus } from "../features/training/trainingCopy.js";
 import { btn, btn2, card, input } from "../ui.js";
+import BookingConversation from "../components/BookingConversation.jsx";
 
 function CenterVisitCard({ visit, copy, onDecision, busy }) {
   const [note, setNote] = useState("");
@@ -24,6 +25,8 @@ function CenterVisitCard({ visit, copy, onDecision, busy }) {
     </div>
     {visit.note && <p className="mt-3 rounded-xl bg-stone-50 p-3 text-sm leading-6 text-ink-600">{visit.note}</p>}
     {visit.decisionNote && <p className="mt-3 rounded-xl bg-primary-50 p-3 text-xs text-ink-700">{copy.reviewNote}: {visit.decisionNote}</p>}
+    <BookingConversation kind="training" bookingId={visit.id} status={visit.status}
+      provider legacyNote={visit.decisionNote || ""} lastConversationRole={visit.lastConversationRole}/>
     {actions.length > 0 && <div className="mt-4 border-t border-stone-100 pt-4">
       <label className="block text-xs font-bold">{copy.decisionNote}<textarea rows={2} maxLength={350} className={`${input} mt-2`} value={note} onChange={(event) => setNote(event.target.value)}/></label>
       <div className="mt-3 flex flex-wrap gap-2">{actions.map(([status, label]) => <button key={status} disabled={busy === visit.id} type="button" className={status === "confirmed" || status === "completed" ? btn : btn2} onClick={() => onDecision(visit.id, status, note)}>{status === "confirmed" || status === "completed" ? <Check size={15}/> : <X size={15}/>} {label}</button>)}</div>
