@@ -10,6 +10,7 @@ import AdminClinicApprovals from "./AdminClinicApprovals.jsx";
 import { TrainingCenterAdmin } from "../pages/TrainingCenterPortal.jsx";
 import { clinicApi } from "../services/clinicApi.js";
 import AdminPushListener from "./AdminPushListener.jsx";
+import { nextUnreadOrderNotifications, showAdminLocalOrderNotification } from "./adminLocalNotifications.js";
 import { adminText } from "./i18n.js";
 import { insightsText } from "./insightsText.js";
 import { OverviewInsights, NotificationsView, ReportsView, GeographyView, ActivityView } from "./AdminInsights.jsx";
@@ -89,17 +90,44 @@ export default function AdminApp() {
   // Poll just the lightweight notifications feed, even while on other admin pages.
   useEffect(() => {
     let active = true;
+    let previousOrderIds = null;
+    const pushedOrderIds = new Set();
+    const markPushed = (event) => {
+      const orderId = event.detail?.orderId;
+      if (orderId != null) pushedOrderIds.add(String(orderId));
+    };
     const poll = async () => {
       if (document.visibilityState === "hidden") return;
       try {
         const result = await adminApi.notifications();
-        if (active) { setUnreadCount(result.unreadCount || 0); setPayload((prev)=>({...prev,notifications:result})); }
-      } catch { /* The current page continues to show its last successful data. */ }
+        if (!active) return;
+        const { seen, newOrders } = nextUnreadOrderNotifications(
+          previousOrderIds, result.notifications, pushedOrderIds
+        );
+        previousOrderIds = seen;
+        setUnreadCount(result.unreadCount || 0);
+        setPayload((prev)=>({...prev,notifications:result}));
+        // Browser's local Notification API doesn't require an FCM token. This
+        // covers new orders WHILE the admin dashboard remains open, even if
+        // Chrome's remote push service refuses the subscription.
+        if (Notification.permission === "granted") {
+          for (const notice of newOrders) {
+            pushedOrderIds.add(String(notice.id));
+            showAdminLocalOrderNotification(notice).catch(() => {});
+          }
+        }
+      } catch { /* Keep the last successful notifications and retry next poll. */ }
     };
+    document.addEventListener("petcare:push-notification", markPushed);
     poll();
     const timer = window.setInterval(poll, 45000);
     document.addEventListener("visibilitychange", poll);
-    return () => {active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",poll);};
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+      document.removeEventListener("petcare:push-notification", markPushed);
+    };
   },[]);
   const go = (name) => {setPage(name);setQuery("");setNotice("");setEditingOrder(null);setEditingUser(null);setEditingProduct(null);setViewingPet(null);};
   const rows = payload[page] || {};
