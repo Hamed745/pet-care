@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { CalendarDays, ClipboardCheck, Home, LogOut, Settings, Stethoscope, UsersRound } from "lucide-react";
+import { Building2, CalendarDays, ClipboardCheck, Home, LogOut, Settings, Stethoscope, UsersRound } from "lucide-react";
 import { useApp } from "../store.jsx";
 import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { logoutUser } from "../services/authService.js";
@@ -63,6 +63,9 @@ export default function ClinicShell({ children, toastItems, onDismiss }) {
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <Link to="/providers" className="inline-flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-xs font-bold text-primary-700 hover:bg-primary-50">
+              <Building2 size={16}/>{label("Service Providers", "Поставщики услуг")}
+            </Link>
             <LanguageSwitcher/>
             <span className="hidden max-w-28 truncate text-xs text-ink-600 lg:inline" title={user?.email || ""}>{user?.name || user?.email || ""}</span>
             <button type="button" onClick={signOut} disabled={signingOut}

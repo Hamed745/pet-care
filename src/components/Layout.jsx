@@ -14,6 +14,7 @@ import AdminEntryLink from "../admin/AdminEntryLink.jsx";
 import { logoutUser } from "../services/authService.js";
 import { useClinicAudience } from "../clinic/ClinicAudienceContext.jsx";
 import ClinicShell from "./ClinicShell.jsx";
+import TrainingCenterShell from "./TrainingCenterShell.jsx";
 
 function Brand() {
   return (
@@ -262,13 +263,9 @@ function Navbar() {
                       >
                         <UserRound size={18} /> {t("nav.profile", "Profile")}
                       </Link>
-                      <Link role="menuitem" to="/clinic" onClick={closeMenus}
+                      <Link role="menuitem" to="/providers" onClick={closeMenus}
                         className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-ink-700 hover:bg-stone-50">
-                        <ShieldCheck size={18}/> Clinic Manager
-                      </Link>
-                      <Link role="menuitem" to="/training/center" onClick={closeMenus}
-                        className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-ink-700 hover:bg-stone-50">
-                        <GraduationCap size={18}/> {t("training.dashboard", "Training Center")}
+                        <ShieldCheck size={18}/> {t("providers.nav", "Service Providers")}
                       </Link>
                       <Link
                         role="menuitem"
@@ -409,7 +406,7 @@ function Navbar() {
                     {title}
                   </Link>
                 ))}
-                <Link onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 font-semibold hover:bg-stone-50" to="/training/center">{t("training.dashboard", "Training Center")}</Link>
+                <Link onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 font-semibold hover:bg-stone-50" to="/providers">{t("providers.nav", "Service Providers")}</Link>
                 <Link onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 font-semibold hover:bg-stone-50" to="/store">
                   {t("nav.store", "Store")}
                 </Link>
@@ -616,13 +613,14 @@ export default function Layout({ children }) {
   ].slice(0, 3);
   const dismissNotice = (id) => (id === "storage-error" ? dismissStorageError() : dismissToast(id));
 
-  // Await server-backed clinic role discovery before rendering the owner site.
+  // Await the single authenticated server-backed provider role resolver.
+  // Browser account-type choices only select a journey and never grant API access.
   if (audience.checking) {
     return <main className="grid min-h-screen place-items-center bg-stone-50 p-6" role="status">
       <p className="text-sm font-semibold text-ink-600">Checking account workspace…</p>
     </main>;
   }
-  if (audience.error && !audience.isClinic) {
+  if (audience.error) {
     return <main className="grid min-h-screen place-items-center bg-stone-50 p-6">
       <section className="max-w-md rounded-2xl border border-stone-200 bg-white p-6 text-center">
         <h1 className="text-lg font-bold">Unable to verify account type</h1>
@@ -633,12 +631,22 @@ export default function Layout({ children }) {
     </main>;
   }
   if (audience.isClinic) {
-    // Other role's routes never render for a clinic manager. The admin route
-    // remains protected by its independent server-verified Firebase claim.
-    if (location.pathname !== "/clinic" && !location.pathname.startsWith("/admin")) {
+    if (location.pathname === "/clinic") {
+      return <ClinicShell toastItems={toastItems} onDismiss={dismissNotice}>{children}</ClinicShell>;
+    }
+    // Keep the established clinic work-only shell, but allow deliberate
+    // role switching via Service Providers and separately-verified admin.
+    if (location.pathname !== "/providers" && !location.pathname.startsWith("/admin")) {
       return <Navigate to="/clinic" replace />;
     }
-    return <ClinicShell toastItems={toastItems} onDismiss={dismissNotice}>{children}</ClinicShell>;
+  }
+  if (audience.isTrainingCenter) {
+    if (location.pathname === "/training/center") {
+      return <TrainingCenterShell toastItems={toastItems} onDismiss={dismissNotice}>{children}</TrainingCenterShell>;
+    }
+    if (location.pathname !== "/providers" && !location.pathname.startsWith("/admin")) {
+      return <Navigate to="/training/center" replace />;
+    }
   }
 
   return (
