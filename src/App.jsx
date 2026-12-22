@@ -47,7 +47,6 @@ const TrainingDirectory = lazy(() => import("./pages/Training.jsx").then((m) => 
 const TrainingCenterDetails = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.TrainingCenterDetails })));
 const MyTrainingVisits = lazy(() => import("./pages/Training.jsx").then((m) => ({ default: m.MyTrainingVisits })));
 const TrainingCenterPortal = lazy(() => import("./pages/TrainingCenterPortal.jsx").then((m) => ({ default: m.TrainingCenterPortal })));
-const TrainingCenterAdmin = lazy(() => import("./pages/TrainingCenterPortal.jsx").then((m) => ({ default: m.TrainingCenterAdmin })));
 
 function LoadingPage() {
   const { t } = useLanguage();
@@ -116,7 +115,7 @@ export default function App() {
           <Route path="/emergency" element={<Navigate to="/nearby/emergency" replace />} />
           <Route path="/emergency/demo" element={<Emergency />} />
           <Route path="/ai" element={<AI />} />
-          <Route path="/admin/training-centers" element={<AdminGate><TrainingCenterAdmin /></AdminGate>} />
+          <Route path="/admin/training-centers" element={<AdminGate><AdminApp startTraining /></AdminGate>} />
           <Route path="/admin/*" element={<AdminGate><AdminApp /></AdminGate>} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

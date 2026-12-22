@@ -9,7 +9,7 @@ test("Dog Training routes cover only centers and assessment visits", () => {
   assert.match(app, /path="\/training" element=\{<TrainingDirectory/);
   assert.match(app, /path="\/training\/visits" element=\{<MyTrainingVisits/);
   assert.match(app, /path="\/training\/center" element=\{<TrainingCenterPortal/);
-  assert.match(app, /path="\/admin\/training-centers" element=\{<AdminGate><TrainingCenterAdmin/);
+  assert.match(app, /path="\/admin\/training-centers" element=\{<AdminGate><AdminApp startTraining/);
   assert.match(app, /path="\/services\/training" element=\{<Navigate to="\/training"/);
 });
 
@@ -60,4 +60,17 @@ test("Center manager owns confirmations and admin owns publication approvals", (
   assert.match(backend, /requireManaged\(req, true\)/);
   assert.match(backend, /\/api\/admin\/training-centers\/\:id\/decision/);
   assert.match(backend, /Only pending centers can be approved/);
+});
+
+test("provider tabs share the review table and keep training decisions in the dialog", () => {
+  const admin = source("src/admin/AdminApp.jsx");
+  const table = source("src/admin/ProviderApprovalTable.jsx");
+  const training = source("src/pages/TrainingCenterPortal.jsx");
+  assert.doesNotMatch(admin, /<Link to="\/admin\/training-centers"/);
+  assert.match(source("src/admin/AdminClinicApprovals.jsx"), /<ProviderApprovalTable items=\{clinics\}/);
+  assert.match(training, /<ProviderApprovalTable training/);
+  assert.match(table, /filter === "all" \|\| item.status === filter/);
+  assert.match(table, /training \? item.managerEmail : item.email/);
+  assert.match(table, /onReview\(item\)/);
+  assert.match(training, /!documentsReviewed\(center.id\)[\s\S]*role="dialog"/);
 });

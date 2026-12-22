@@ -1,9 +1,10 @@
+import ProviderApprovalTable from "../admin/ProviderApprovalTable.jsx";
 import BookingHistoryTabs, { filterBookingHistory, isCurrentBooking } from "../components/BookingHistoryTabs.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowLeft, Building2, CalendarDays, Check, Clock3, ExternalLink,
-  MapPin, PhoneCall, RefreshCw, ShieldCheck, UserRound, X,
+  Building2, CalendarDays, Check, Clock3, ExternalLink,
+  RefreshCw, ShieldCheck, UserRound, X,
 } from "lucide-react";
 import { useApp } from "../store.jsx";
 import { useClinicAudience } from "../clinic/ClinicAudienceContext.jsx";
@@ -103,27 +104,69 @@ export function TrainingCenterPortal() {
   </main>;
 }
 
-export function TrainingCenterAdmin({ embedded = false }) {
+export function TrainingCenterAdmin({ refreshKey = 0 }) {
   const { language } = useLanguage();
   const copy = trainingCopy(language);
   const [centers, setCenters] = useState([]);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setPending(true);
+    setError("");
+    setNotice("");
+    setSelected(null);
+    trainingCenterApi.adminCenters()
+      .then(({ centers: result }) => {
+        if (active) setCenters(Array.isArray(result) ? result : []);
+      })
+      .catch(err => { if (active) setError(err.message); })
+      .finally(() => { if (active) setPending(false); });
+    return () => { active = false; };
+  }, [refreshKey]);
+
+  const ranked = [...centers].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
+  return <section className="pa-card">
+    {notice && <p role="status" className="pa-alert pa-ok">{notice}</p>}
+    {error ? <p role="alert" className="pa-alert pa-error">{error}</p>
+      : pending ? <p role="status" className="pa-muted">{copy.loading}</p>
+      : <ProviderApprovalTable training items={ranked} language={language}
+          onReview={item => { setNotice(""); setSelected(item); }}/>}
+    {selected && <CenterReview key={selected.id} center={selected} language={language}
+      onClose={() => setSelected(null)}
+      onReviewed={updated => {
+        setCenters(current => current.map(item => item.id === updated.id ? updated : item));
+        setSelected(null);
+        setNotice(copy.reviewed);
+      }}/>}
+  </section>;
+}
+
+function CenterReview({ center, language, onClose, onReviewed }) {
+  const copy = trainingCopy(language);
+  const tr = (en, ru) => language === "ru" ? ru : en;
+  const [error, setError] = useState("");
+  const [reasonText, setReasonText] = useState("");
   const [busy, setBusy] = useState("");
-  const [reasons, setReasons] = useState({});
-  const [docPanels, setDocPanels] = useState({});
   const [documents, setDocuments] = useState({});
   const [viewedDocs, setViewedDocs] = useState({});
   const [docBusy, setDocBusy] = useState("");
   const verificationKinds = [["business_registration", copy.businessDoc], ["trainer_qualification", copy.qualificationDoc]];
+  const locked = Boolean(busy || docBusy);
+  const close = () => { if (!locked) onClose(); };
+  useEffect(() => {
+    const handleKey = event => { if (event.key === "Escape" && !locked) onClose(); };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [locked, onClose]);
 
   const loadDocuments = async (id) => {
     setDocBusy(id); setError("");
     try {
       const result = await trainingCenterApi.adminDocuments(id);
       setDocuments((current) => ({ ...current, [id]: result.documents || [] }));
-      setDocPanels((current) => ({ ...current, [id]: true }));
     } catch (err) { setError(err.message); }
     finally { setDocBusy(""); }
   };
@@ -150,58 +193,64 @@ export function TrainingCenterAdmin({ embedded = false }) {
     const stamp = documents[id]?.find((item) => item.kind === kind)?.metadata?.updatedAt;
     return Boolean(stamp && viewedDocs[id]?.[kind] === stamp);
   });
-  const refresh = useCallback(async () => {
-    setPending(true); setError("");
-    try {
-      const { centers: result } = await trainingCenterApi.adminCenters();
-      setCenters(Array.isArray(result) ? result : []);
-    } catch (err) { setError(err.message); }
-    finally { setPending(false); }
-  }, []);
-  useEffect(() => { refresh(); }, [refresh]);
-
   const decision = async (id, status) => {
-    const reason = (reasons[id] || "").trim();
+    const reason = reasonText.trim();
     if (status === "approved" && !documentsReviewed(id)) { setError(copy.documentsViewed); return; }
     if (status !== "approved" && !reason) { setError(copy.reason); return; }
-    setBusy(id); setError(""); setNotice("");
+    setBusy(id); setError("");
     try {
       const { center } = await trainingCenterApi.reviewCenter(id, status, reason);
-      setCenters((current) => current.map((entry) => entry.id === id ? center : entry));
-      setNotice(copy.reviewed);
+      onReviewed(center);
     } catch (err) { setError(err.message); }
     finally { setBusy(""); }
   };
 
-  const ranked = [...centers].sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
-  return <main className="mx-auto max-w-5xl space-y-5 pb-12">
-    {!embedded && <Link to="/admin" className="inline-flex items-center gap-2 text-sm font-semibold text-primary-700"><ArrowLeft size={16}/>{copy.backAdmin}</Link>}
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-extrabold uppercase tracking-widest text-primary-700">{copy.eyebrow}</p><h1 className="mt-2 text-3xl font-extrabold">{copy.adminTitle}</h1><p className="mt-2 text-sm text-ink-500">{copy.adminSub}</p></div><button type="button" className={btn2} onClick={refresh}><RefreshCw size={16}/>{copy.refresh}</button></div>
-    {notice && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
-    {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {pending ? <p role="status" className="py-8 text-center">{copy.loading}</p> : ranked.length === 0 ? <p className={`${card} py-12 text-center`}>{copy.noAdminCenters}</p>
-      : <div className="grid gap-4">{ranked.map((center) => <article key={center.id} className={`${card} p-5 sm:p-6`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h2 className="text-lg font-extrabold">{center.name}</h2><p className="mt-1 text-sm text-ink-600"><MapPin size={15} className="mr-1 inline"/>{center.address}, {center.city}</p><p className="mt-1 text-sm text-ink-500"><PhoneCall size={15} className="mr-1 inline"/>{center.phone} · {center.managerEmail}</p></div>
-          <span className="rounded-full bg-primary-50 px-3 py-1 text-xs font-bold text-primary-700">{trainingStatus(copy, center.status)}</span>
-        </div>
-        {center.description && <p className="mt-3 text-sm leading-6 text-ink-600">{center.description}</p>}
-        <div className="mt-4 space-y-2 text-sm text-ink-600">
-          <p><strong>{copy.managerName}:</strong> {center.managerName || "—"}</p>
-          {center.experienceSummary && <p><strong>{copy.experienceSummary}:</strong> {center.experienceSummary}</p>}
-        </div>
-        {center.status === "pending" && <section className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
-          <button type="button" disabled={docBusy === center.id}
+  const actions = <>
+    <label className="pa-form-field mt-3">{copy.reason}
+      <textarea rows={2} maxLength={350} value={reasonText} onChange={event => setReasonText(event.target.value)}/>
+    </label>
+    <div className="pa-modal-actions flex-wrap">
+      {center.status === "pending" && <button type="button" className="pa-outline-button" disabled={locked}
+        onClick={() => decision(center.id, "changes_requested")}>{copy.requestChanges}</button>}
+      <button type="button" className="pa-outline-button" disabled={locked}
+        onClick={() => decision(center.id, "rejected")}>{copy.reject}</button>
+      {center.status === "approved" && <button type="button" className="pa-outline-button" disabled={locked}
+        onClick={() => decision(center.id, "suspended")}>{copy.suspend}</button>}
+      {center.status === "pending" && <button type="button" className="pa-primary-button"
+        disabled={locked || !documentsReviewed(center.id)}
+        onClick={() => decision(center.id, "approved")}>{copy.approve}</button>}
+    </div>
+  </>;
+
+  return <div className="pa-modal-backdrop" role="presentation"
+    onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
+    <div className="pa-modal" role="dialog" aria-modal="true" aria-labelledby="center-review-title">
+      <div className="pa-modal-header">
+        <h2 id="center-review-title">{center.name || copy.adminTitle}</h2>
+        <button type="button" autoFocus aria-label={tr("Close", "Закрыть")} disabled={locked} onClick={close}><X size={19}/></button>
+      </div>
+      <div className="space-y-2 break-words text-sm">
+        <p><strong>{copy.managerName}</strong> {[center.managerName, center.managerEmail].filter(Boolean).join(" · ") || "—"}</p>
+        <p><strong>{copy.addressField}</strong> {[center.address, center.city, center.region].filter(Boolean).join(", ") || "—"}</p>
+        <p><strong>{copy.phoneField}</strong> {center.phone || "—"}</p>
+        {center.mapUrl?.startsWith("https://") && <a className="underline" href={center.mapUrl} target="_blank" rel="noopener noreferrer">{tr("Open location", "Открыть на карте")}</a>}
+        {center.description && <p>{center.description}</p>}
+        {center.experienceSummary && <p><strong>{copy.experienceSummary}</strong> {center.experienceSummary}</p>}
+        <p><strong>{copy.statusTitle}</strong> {trainingStatus(copy, center.status)}</p>
+        {center.reviewReason && <p><strong>{tr("Last feedback", "Последний комментарий")}</strong> {center.reviewReason}</p>}
+      </div>
+        <section className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-4">
+          <button type="button" disabled={locked}
             onClick={() => loadDocuments(center.id)}
-            className={btn2}><ShieldCheck size={16}/>{copy.reviewDocuments}</button>
-          {docPanels[center.id] && <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            className="pa-outline-button"><ShieldCheck size={16}/>{copy.reviewDocuments}</button>
+          {documents[center.id] && <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {verificationKinds.map(([kind, label]) => {
               const metadata = documents[center.id]?.find((item) => item.kind === kind)?.metadata;
               const reviewed = Boolean(metadata?.updatedAt && viewedDocs[center.id]?.[kind] === metadata.updatedAt);
               return <div key={kind} className="rounded-lg border border-stone-200 bg-white p-3">
                 <p className="text-xs font-bold">{label}</p>
                 <p className="mt-1 text-xs text-ink-500">{metadata ? `${Math.ceil(metadata.size / 1024)} KB · ${metadata.scanStatus}` : copy.missingDocument}</p>
-                {metadata && <button type="button" disabled={Boolean(docBusy)}
+                {metadata && <button type="button" disabled={locked}
                   className="mt-2 text-xs font-bold text-primary-700 underline underline-offset-4"
                   onClick={() => downloadDocument(center.id, kind)}>
                     {copy.openDocument}{reviewed ? " ✓" : ""}
@@ -209,15 +258,17 @@ export function TrainingCenterAdmin({ embedded = false }) {
               </div>;
             })}
           </div>}
-          <p className="mt-3 text-xs text-ink-600">{copy.documentsViewed}</p>
-        </section>}
-        <label className="mt-4 block text-sm font-bold">{copy.reason}<textarea rows={2} maxLength={350} className={`${input} mt-2`} value={reasons[center.id] || ""} onChange={(event) => setReasons((current) => ({ ...current, [center.id]: event.target.value }))}/></label>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {center.status === "pending" && <button disabled={busy === center.id || !documentsReviewed(center.id)} onClick={() => decision(center.id, "approved")} className={btn}><Check size={16}/>{copy.approve}</button>}
-          {center.status === "pending" && <button disabled={busy === center.id} onClick={() => decision(center.id, "changes_requested")} className={btn2}>{copy.requestChanges}</button>}
-          {center.status !== "rejected" && <button disabled={busy === center.id} onClick={() => decision(center.id, "rejected")} className={btn2}><X size={16}/>{copy.reject}</button>}
-          {center.status === "approved" && <button disabled={busy === center.id} onClick={() => decision(center.id, "suspended")} className={btn2}><ShieldCheck size={16}/>{copy.suspend}</button>}
-        </div>
-      </article>)}</div>}
-  </main>;
+          {center.status === "pending" && <p className="pa-muted">{copy.documentsViewed}</p>}
+        </section>
+      {error && <p role="alert" className="pa-alert pa-error">{error}</p>}
+      {center.status === "pending" ? actions : center.status !== "rejected" &&
+        <details className="mt-3 rounded-xl border border-stone-200 p-3">
+          <summary className="cursor-pointer text-xs font-semibold">{tr("Advanced center status actions", "Дополнительные действия со статусом центра")}</summary>
+          {actions}
+        </details>}
+      <div className="pa-modal-actions">
+        <button type="button" disabled={locked} className="pa-outline-button" onClick={close}>{tr("Close", "Закрыть")}</button>
+      </div>
+    </div>
+  </div>;
 }
