@@ -1,6 +1,7 @@
+import ProviderApprovalTable from "./ProviderApprovalTable.jsx";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, FileImage, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, FileImage, X } from "lucide-react";
 import { clinicApi } from "../services/clinicApi.js";
 
 const DOCUMENTS = [
@@ -20,7 +21,6 @@ export default function AdminClinicApprovals({ clinics = [], onReviewed, languag
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
   const ru = language === "ru";
   const tr = (en, russian) => ru ? russian : en;
   const revokeDocumentUrls = () => {
@@ -119,12 +119,7 @@ export default function AdminClinicApprovals({ clinics = [], onReviewed, languag
     }
   };
   return <section className="pa-card">
-    <div className="pa-card-heading"><h2><ShieldCheck size={20}/>{tr("Clinic verification", "Проверка ветеринарных клиник")}</h2><small>{clinics.filter((item) => item.status === "pending").length} {tr("awaiting review", "ожидают проверки")}</small></div>
-    <label className="mb-4 block max-w-xs text-xs font-semibold">{tr("Filter applications", "Фильтр заявок")}<select className="mt-2 w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">{tr("All statuses", "Все статусы")}</option>{["draft", "pending", "changes_requested", "approved", "rejected", "suspended", "closed", "terminated"].map((status) => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}</select></label>
-    {!clinics.length ? <p className="pa-muted">{tr("No clinic applications yet.", "Заявок от клиник пока нет.")}</p> :
-      clinics.filter((item) => statusFilter === "all" || item.status === statusFilter).length
-        ? <div className="pa-table-scroll"><table className="pa-table"><thead><tr><th className="pa-th">{tr("Clinic", "Клиника")}</th><th className="pa-th">{tr("Location", "Адрес")}</th><th className="pa-th">{tr("Status", "Статус")}</th><th className="pa-th">{tr("Action", "Действие")}</th></tr></thead><tbody>{clinics.filter((item) => statusFilter === "all" || item.status === statusFilter).map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.managerName} · {item.email}</small></td><td>{item.city}, {item.region || item.governorate}</td><td><span className={`pa-pill pa-${item.status}`}>{item.status.replaceAll("_", " ")}</span></td><td><button type="button" className="pa-outline-button" onClick={() => open(item)}>{tr("Review", "Проверить")}</button></td></tr>)}</tbody></table></div>
-        : <p className="pa-muted">{tr("No applications match this status.", "Нет заявок с таким статусом.")}</p>}
+    <ProviderApprovalTable items={clinics} language={language} onReview={open}/>
     {selected && <div className="pa-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div className="pa-modal" role="dialog" aria-modal="true" aria-label={tr("Review clinic", "Проверка клиники")}>
         <div className="pa-modal-header"><h2>{selected.name}</h2><button type="button" aria-label="Close" onClick={close}><X size={19}/></button></div>

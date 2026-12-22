@@ -54,12 +54,14 @@ const Table = ({heads,children}) => <div className="pa-table-scroll"><table clas
 const Metric = ({label,value,icon:Icon}) => <div className="pa-metric"><span className="pa-metric-icon"><Icon size={19}/></span><span className="pa-metric-value">{value ?? "—"}</span><span className="pa-metric-label">{label}</span></div>;
 const StatusPill = ({status,label}) => <span className={`pa-pill pa-${status?.replaceAll("_","-") || "pending"}`}>{label || niceStatus(status)}</span>;
 
-export default function AdminApp() {
+export default function AdminApp({ startTraining = false }) {
   const {language} = useLanguage();
   const tx = useMemo(()=> adminText(language),[language]);
   const ix = useMemo(()=> insightsText(language),[language]);
-  const [page,setPage] = useState("overview");
-  const [providerKind,setProviderKind] = useState("clinics");
+  const [page,setPage] = useState(startTraining ? "providers" : "overview");
+  const [providerKind,setProviderKind] = useState(startTraining ? "training" : "clinics");
+  const [trainingRefresh, setTrainingRefresh] = useState(0);
+  const trainingOpen = page === "providers" && providerKind === "training";
   const [payload,setPayload] = useState({});
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState("");
@@ -86,7 +88,7 @@ export default function AdminApp() {
     } catch (err) { setError(humanError(err,adminText(language))); }
     finally { setLoading(false); }
   },[language,reportDays]);
-  useEffect(()=> { fetchPage(page, page==="users"?userToken:page==="audit"?auditCursor:""); },[page,userToken,auditCursor,fetchPage]);
+  useEffect(()=> { if (trainingOpen) { setError(""); return; } fetchPage(page, page==="users"?userToken:page==="audit"?auditCursor:""); },[page,userToken,auditCursor,fetchPage,trainingOpen]);
   // Poll just the lightweight notifications feed, even while on other admin pages.
   useEffect(() => {
     let active = true;
@@ -150,12 +152,11 @@ export default function AdminApp() {
         <div className="pa-sidebar-caption">CONTROL CENTER</div>
         <nav aria-label="Admin navigation" className="pa-sidebar-links">
           {navItems.map(({key,icon:Icon}) => <button key={key} type="button" className={page===key?"pa-nav-item pa-nav-active":"pa-nav-item"} onClick={()=>{go(key);setMobileOpen(false)}}><Icon size={19}/><span>{key==="providers"?(language==="ru"?"Поставщики услуг":"Provider Approvals"):tx[key]}</span>{key==="notifications" && unreadCount>0 && <span className="pa-nav-badge">{unreadCount>99?"99+":unreadCount}</span>}{page===key && <ChevronRight size={15}/>}</button>)}
-          <Link to="/admin/training-centers" className="pa-nav-item" onClick={()=>setMobileOpen(false)}><ShieldCheck size={19}/><span>{language === "ru" ? "Кинологические центры" : "Training centers"}</span></Link>
         </nav>
         <div className="pa-sidebar-bottom"><div className="pa-authority"><ShieldCheck size={18}/><span>Super Admin<small>{tx.permissions}</small></span></div><Link to="/" className="pa-back"><ArrowLeft size={16}/>{tx.signOut}</Link></div>
       </aside>
       <main className="pa-main">
-        <header className="pa-topbar"><div className="pa-topbar-text"><button type="button" className="pa-mobile-toggle" onClick={()=>setMobileOpen(!mobileOpen)} aria-label="Toggle admin navigation">☰</button><p className="pa-eyebrow">PETCARE / ADMINISTRATION</p><h1>{page==="providers"?(language==="ru"?"Поставщики услуг":"Provider Approvals"):tx[page]}</h1><p className="pa-subtitle">{tx.demo}</p></div><button className="pa-reload" type="button" disabled={loading} onClick={()=>fetchPage(page,page==="users"?userToken:page==="audit"?auditCursor:"")}><RefreshCw size={17} className={loading?"animate-spin":""}/>{tx.refresh}</button></header>
+        <header className="pa-topbar"><div className="pa-topbar-text"><button type="button" className="pa-mobile-toggle" onClick={()=>setMobileOpen(!mobileOpen)} aria-label="Toggle admin navigation">☰</button><p className="pa-eyebrow">PETCARE / ADMINISTRATION</p><h1>{page==="providers"?(language==="ru"?"Поставщики услуг":"Provider Approvals"):tx[page]}</h1><p className="pa-subtitle">{tx.demo}</p></div><button className="pa-reload" type="button" disabled={loading} onClick={()=>trainingOpen ? setTrainingRefresh(value => value + 1) : fetchPage(page,page==="users"?userToken:page==="audit"?auditCursor:"")}><RefreshCw size={17} className={loading?"animate-spin":""}/>{tx.refresh}</button></header>
         {error && <div role="alert" className="pa-alert pa-error"><span>{error}</span><button type="button" onClick={()=>setError("")}><X size={16}/></button></div>}
         {notice && <div role="status" className="pa-alert pa-ok"><Check size={16}/><span>{notice}</span><button type="button" onClick={()=>setNotice("")}><X size={16}/></button></div>}
         {loading && <div className="pa-loading" role="status"><LoaderCircle size={19} className="animate-spin"/>{tx.loading}</div>}
@@ -181,7 +182,7 @@ export default function AdminApp() {
           </div>
           {providerKind==="clinics"
             ? <AdminClinicApprovals clinics={rows.clinics||[]} language={language} onReviewed={()=>fetchPage("providers")}/>
-            : <TrainingCenterAdmin embedded/>}
+            : <TrainingCenterAdmin refreshKey={trainingRefresh}/>}
         </>}
         {page==="orders" && <><div className="pa-tools"><Search size={17}/><input aria-label={tx.search} value={query} onChange={e=>setQuery(e.target.value)} placeholder={`${tx.search} # / ${tx.customer}…`}/></div><Box><div className="pa-card-heading"><h2>{tx.orders}</h2><small>{tx.statusNote}</small></div>{filter(rows.orders,["id","customerName","customerEmail","status"]).length?<Table heads={[tx.order,tx.customer,tx.amount,tx.status,tx.action]}>{filter(rows.orders,["id","customerName","customerEmail","status"]).map(o=><tr key={o.id}><td><strong>#{o.id}</strong><small>{dateDisplay(o.createdAt,language)}</small></td><td>{o.customerName||o.customerEmail||o.userId||"—"}</td><td>{money(o.total,language)}</td><td><StatusPill status={o.status} label={orderStageLabel(o.status,tx)}/></td><td><button className="pa-outline-button" onClick={()=>setEditingOrder(o)}>{tx.details}</button></td></tr>)}</Table>:<Empty tx={tx} hint={tx.dataNotice}/>}</Box></>}
         {page==="products" && <><div className="pa-action-bar"><p>{tx.productsHint}</p><button className="pa-primary-button" type="button" onClick={()=>setEditingProduct({name:"",price:"",costPrice:"",stock:"",category:"Food",petType:"dog",description:"",imageUrl:"",published:false})}><Plus size={16}/>{tx.newProduct}</button></div><Box>{filter(rows.products,["name","category","petType"]).length?<Table heads={[tx.productName,tx.category,tx.price,ix.costPrice,tx.stock,tx.state,tx.action]}>{filter(rows.products,["name","category","petType"]).map(p=><tr key={p.id}><td><strong>{p.name}</strong></td><td>{p.category}</td><td>{money(p.price,language)}</td><td>{p.costPrice == null ? "—" : money(p.costPrice,language)}</td><td>{p.stock}</td><td><StatusPill status={p.published?"active":"draft"}/></td><td><button className="pa-outline-button" onClick={()=>setEditingProduct(p)}>{tx.editProduct}</button></td></tr>)}</Table>:<Empty tx={tx} hint={tx.legacyNotice}/>}</Box><div className="pa-info-banner"><Package size={18}/><span>{tx.legacyNotice}</span></div></>}
